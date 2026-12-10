@@ -303,12 +303,13 @@ function generateMirrorPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     mirrored: false,
   };
 
-  // Vertical mirror flips horizontally (mirrored = true, rotation mirrored -> (360 - rot) % 360)
-  // Horizontal mirror = vertical mirror + 180deg rotation!
+  // In VisualGlyphSvg, mirrored=true applies translate(100,0) scale(-1,1) AFTER rotate(phi):
+  //   Vertical mirror of R(rot)(B)   = M_v(R(rot)(B))          => mirrored: true, rotation: rot
+  //   Horizontal mirror of R(rot)(B) = M_v(R(rot + 180)(B))    => mirrored: true, rotation: (rot + 180) % 360
   const correct: GlyphSpec =
     axis === 'vertical'
-      ? { ...ref, mirrored: true, rotation: (360 - rot) % 360 }
-      : { ...ref, mirrored: true, rotation: (540 - rot) % 360 };
+      ? { ...ref, mirrored: true, rotation: rot }
+      : { ...ref, mirrored: true, rotation: (rot + 180) % 360 };
 
   const distractors: GlyphSpec[] = [
     { ...ref, mirrored: false, rotation: (rot + 180) % 360 },
