@@ -1,10 +1,10 @@
 {
-  "appVersion": "1.0.0",
-  "appVersionCode": 1,
+  "appVersion": "1.1.0",
+  "appVersionCode": 2,
   "contentVersion": "1.0.0",
-  "updatedAt": "2026-12-10T07:27:17Z",
+  "updatedAt": "2026-12-10T08:32:00Z",
   "contentUrl": "https://profmoustafaiesa-ui.github.io/tdv-committee-coach/ota/content-bundle.json",
   "apkDownloadUrl": "https://github.com/profmoustafaiesa-ui/tdv-committee-coach/releases/latest/download/TDV-Committee-Coach.apk",
-  "releaseNotes": "الإصدار الأول الرسمي من تطبيق لجنة الوقف 2027 — محاكي المقابلة الذكي بالصوت الحي والألعاب البصرية.",
+  "releaseNotes": "تحديث v1.1.0 — إصلاح جذري للصوت على أندرويد عبر جسر أندرويد الأصلي (النطق العربي والإنجليزي + تسجيل الميكروفون AAC + الإملاء الصوتي المباشر + اختبار الصوت من الإعدادات).",
   "forceUpdate": false
 }

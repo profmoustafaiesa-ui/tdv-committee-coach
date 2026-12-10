@@ -433,13 +433,17 @@ export const CommitteeRoom: React.FC<Props> = ({
             <div className="row-wrap">
               <button
                 className="btn btn-primary btn-sm"
-                onClick={() =>
+                onClick={() => {
+                  setErrorMsg(null);
                   speakText(
                     currentQuestion.question,
                     currentQuestion.isEnglish ? 'en' : 'ar',
-                    settings.voiceRate
-                  )
-                }
+                    settings.voiceRate,
+                    (status, msg) => {
+                      if (status === 'error' && msg) setErrorMsg(msg);
+                    }
+                  );
+                }}
               >
                 <Volume2 size={15} /> اسمع السؤال
               </button>

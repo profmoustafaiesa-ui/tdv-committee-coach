@@ -9,8 +9,8 @@ import type {
   VisualSessionRecord,
 } from '../types';
 
-export const APP_VERSION = '1.0.0';
-export const APP_VERSION_CODE = 1;
+export const APP_VERSION = '1.1.0';
+export const APP_VERSION_CODE = 2;
 export const DEFAULT_OTA_MANIFEST_URL =
   'https://profmoustafaiesa-ui.github.io/tdv-committee-coach/ota/manifest.json';
 

@@ -10,10 +10,12 @@ import {
   Share2,
   Shield,
   Sliders,
+  Volume2,
 } from 'lucide-react';
 import type { AppSettings, ContentBundle, OTAStatus, UserProgress } from '../types';
 import { computeReadiness } from '../services/storage';
 import { testGeminiConnection } from '../services/committeeBrain';
+import { isNativeAndroidVoice, openNativeTtsSettings, speakText, stopSpeaking } from '../services/voiceEngine';
 
 interface Props {
   bundle: ContentBundle;
@@ -203,6 +205,55 @@ export const ParentSettings: React.FC<Props> = ({
             {testResult.msg}
           </div>
         )}
+      </div>
+
+      {/* Native Audio & TTS Test Card */}
+      <div className="card">
+        <div className="row-between" style={{ marginBottom: 8 }}>
+          <h3 className="section-heading" style={{ margin: 0 }}>
+            <Volume2 size={18} color="#0F4C3A" /> اختبار الصوت والنطق العربي
+          </h3>
+          <span className="tag">{isNativeAndroidVoice() ? 'محرك أندرويد أصلي ✓' : 'وضع المتصفح'}</span>
+        </div>
+        <p className="muted" style={{ marginTop: 0 }}>
+          تحكم في سرعة نطق اللجنة وتأكد من عمل صوت الأندرويد العربي قبل بدء التدريب.
+        </p>
+        <div className="row-between" style={{ marginBottom: 10 }}>
+          <span style={{ fontSize: 13, fontWeight: 700 }}>سرعة النطق: {settings.voiceRate.toFixed(1)}x</span>
+          <input
+            type="range"
+            min="0.7"
+            max="1.3"
+            step="0.1"
+            value={settings.voiceRate}
+            onChange={(e) =>
+              onUpdateSettings({ ...settings, voiceRate: parseFloat(e.target.value) })
+            }
+          />
+        </div>
+        <div className="row-wrap">
+          <button
+            className="btn btn-primary btn-sm"
+            style={{ flex: 1 }}
+            onClick={() =>
+              speakText(
+                'السلام عليكم ورحمة الله وبركاته. أهلاً بك في لجنة مقابلة منحة وقف الديانة التركي.',
+                'ar',
+                settings.voiceRate
+              )
+            }
+          >
+            <Volume2 size={15} /> اختبار الصوت الآن
+          </button>
+          <button className="btn btn-soft btn-sm" onClick={stopSpeaking}>
+            إيقاف
+          </button>
+          {isNativeAndroidVoice() && (
+            <button className="btn btn-outline btn-sm" onClick={openNativeTtsSettings}>
+              إعدادات نطق الهاتف
+            </button>
+          )}
+        </div>
       </div>
 
       {/* OTA Auto-Update Engine (GitHub) */}
