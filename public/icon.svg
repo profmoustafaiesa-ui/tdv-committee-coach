@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F4C3A"/>
+      <stop offset="100%" stop-color="#0A3327"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E6C270"/>
+      <stop offset="100%" stop-color="#B98427"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="translate(256 256)" fill="none" stroke="url(#gold)" stroke-width="14">
+    <rect x="-126" y="-126" width="252" height="252" rx="18"/>
+    <rect x="-126" y="-126" width="252" height="252" rx="18" transform="rotate(45)"/>
+    <circle cx="0" cy="0" r="84" stroke-width="8" opacity="0.65"/>
+  </g>
+  <text x="256" y="275" text-anchor="middle" fill="#FBF3E0" font-family="serif" font-weight="bold" font-size="112">وقف</text>
+  <text x="256" y="346" text-anchor="middle" fill="#E6C270" font-family="sans-serif" font-weight="bold" font-size="42" letter-spacing="4">2027</text>
+</svg>

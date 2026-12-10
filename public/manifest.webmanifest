@@ -1,0 +1,19 @@
+{
+  "name": "لجنة الوقف 2027 — محاكي المقابلة والألعاب البصرية",
+  "short_name": "لجنة الوقف",
+  "description": "تطبيق تدريب وتقييم متكامل لمنحة مدارس الأناضول إمام وخطيب الدولية (TDV 2027)",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F7F5F0",
+  "theme_color": "#0F4C3A",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
