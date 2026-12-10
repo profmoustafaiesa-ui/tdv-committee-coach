@@ -88,7 +88,14 @@ interface GeminiPart {
   };
 }
 
-async function callGeminiJson<T>(
+const FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-flash-latest',
+];
+
+async function callGeminiSingle<T>(
   apiKey: string,
   model: string,
   systemInstruction: string,
@@ -119,7 +126,9 @@ async function callGeminiJson<T>(
     } catch {
       // ignore
     }
-    throw new Error(`فشل الاتصال بنموذج Gemini: ${errDetail}`);
+    const err = new Error(errDetail) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
   }
 
   const data = await response.json();
@@ -138,6 +147,47 @@ async function callGeminiJson<T>(
     .trim();
 
   return JSON.parse(cleaned) as T;
+}
+
+async function callGeminiJson<T>(
+  apiKey: string,
+  model: string,
+  systemInstruction: string,
+  userParts: GeminiPart[]
+): Promise<T> {
+  const queue = Array.from(new Set([model, ...FALLBACK_MODELS]));
+  let lastError: Error | null = null;
+
+  for (let i = 0; i < queue.length; i++) {
+    const candidate = queue[i];
+    try {
+      return await callGeminiSingle<T>(apiKey, candidate, systemInstruction, userParts);
+    } catch (e) {
+      const err = e as Error & { status?: number };
+      lastError = err;
+      const msg = (err.message || '').toLowerCase();
+      const isTransientOrModelIssue =
+        err.status === 503 ||
+        err.status === 429 ||
+        err.status === 404 ||
+        msg.includes('high demand') ||
+        msg.includes('overloaded') ||
+        msg.includes('unavailable') ||
+        msg.includes('not found') ||
+        msg.includes('quota');
+
+      // Stop immediately on invalid API key (400/401/403)
+      if (!isTransientOrModelIssue) {
+        throw new Error(`فشل الاتصال بنموذج Gemini: ${err.message}`);
+      }
+      // Small backoff before trying next fallback model
+      await new Promise((r) => setTimeout(r, 450));
+    }
+  }
+
+  throw new Error(
+    `خوادم Gemini تشهد ضغطاً مؤقتاً الآن (${lastError?.message || '503'}). أعد المحاولة بعد ثوانٍ قليلة.`
+  );
 }
 
 export async function testGeminiConnection(apiKey: string, model: string): Promise<string> {

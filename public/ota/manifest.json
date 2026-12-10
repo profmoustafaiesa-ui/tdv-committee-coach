@@ -1,10 +1,10 @@
 {
-  "appVersion": "1.2.1",
-  "appVersionCode": 4,
+  "appVersion": "1.2.2",
+  "appVersionCode": 5,
   "contentVersion": "1.0.0",
-  "updatedAt": "2026-12-10T10:04:00Z",
+  "updatedAt": "2026-12-10T10:11:00Z",
   "contentUrl": "https://profmoustafaiesa-ui.github.io/tdv-committee-coach/ota/content-bundle.json",
   "apkDownloadUrl": "https://github.com/profmoustafaiesa-ui/tdv-committee-coach/releases/latest/download/TDV-Committee-Coach.apk",
-  "releaseNotes": "تحديث v1.2.1 — دعم كامل لمفاتيح Gemini الجديدة (AQ. و AIzaSy) عبر ترويسة x-goog-api-key + استخراج تلقائي للمفتاح عند لصق أمر curl + دعم نموذج gemini-flash-latest.",
+  "releaseNotes": "تحديث v1.2.2 — نظام تبديل تلقائي ذكي بين 4 نماذج Gemini عند حدوث ضغط مؤقت (503 High Demand) بحيث لا يتوقف التدريب أبداً.",
   "forceUpdate": false
 }

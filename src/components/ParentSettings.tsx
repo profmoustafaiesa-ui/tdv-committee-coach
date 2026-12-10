@@ -327,9 +327,10 @@ export const ParentSettings: React.FC<Props> = ({
           value={modelDraft}
           onChange={(e) => setModelDraft(e.target.value)}
         >
-          <option value="gemini-flash-latest">gemini-flash-latest (الأحدث والأسرع — مُوصى به)</option>
-          <option value="gemini-2.5-flash">gemini-2.5-flash (ممتاز للصوت والتجويد)</option>
-          <option value="gemini-2.0-flash">gemini-2.0-flash (سريع ومستقر)</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash (الأفضل للصوت والتجويد — مع تبديل تلقائي)</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash (سريع ومستقر جداً)</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (خفيف وسريع بدون ضغط)</option>
+          <option value="gemini-flash-latest">gemini-flash-latest (أحدث إصدار)</option>
           <option value="gemini-2.5-pro">gemini-2.5-pro (تحليل أعمق)</option>
         </select>
 
