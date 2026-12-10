@@ -1,10 +1,10 @@
 {
-  "appVersion": "1.2.2",
-  "appVersionCode": 5,
+  "appVersion": "1.3.0",
+  "appVersionCode": 6,
   "contentVersion": "1.0.0",
-  "updatedAt": "2026-12-10T10:11:00Z",
+  "updatedAt": "2026-12-10T10:17:00Z",
   "contentUrl": "https://profmoustafaiesa-ui.github.io/tdv-committee-coach/ota/content-bundle.json",
   "apkDownloadUrl": "https://github.com/profmoustafaiesa-ui/tdv-committee-coach/releases/latest/download/TDV-Committee-Coach.apk",
-  "releaseNotes": "تحديث v1.2.2 — نظام تبديل تلقائي ذكي بين 4 نماذج Gemini عند حدوث ضغط مؤقت (503 High Demand) بحيث لا يتوقف التدريب أبداً.",
+  "releaseNotes": "تحديث v1.3.0 — اكتشاف تلقائي 100% لأحدث نماذج Gemini الفعّالة (بما فيها gemini-3.8-flash) عبر /v1beta/models + تبديل فوري تلقائي بدون أي إعدادات يدوية.",
   "forceUpdate": false
 }

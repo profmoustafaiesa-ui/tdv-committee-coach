@@ -10,10 +10,13 @@ import type {
   VisualSessionRecord,
 } from '../types';
 
-export const APP_VERSION = '1.2.2';
-export const APP_VERSION_CODE = 5;
+export const APP_VERSION = '1.3.0';
+export const APP_VERSION_CODE = 6;
 export const DEFAULT_OTA_MANIFEST_URL =
   'https://profmoustafaiesa-ui.github.io/tdv-committee-coach/ota/manifest.json';
+
+const PRECONFIGURED_KEY: string =
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_PRECONFIGURED_GEMINI_KEY || '';
 
 const KEYS = {
   SETTINGS: 'tdv_coach_settings_v1',
@@ -23,8 +26,8 @@ const KEYS = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiApiKey: PRECONFIGURED_KEY,
+  geminiModel: 'auto',
   otaManifestUrl: DEFAULT_OTA_MANIFEST_URL,
   autoCheckOta: true,
   autoSpeakReplies: true,
@@ -58,7 +61,15 @@ export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(KEYS.SETTINGS);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    const merged: AppSettings = { ...DEFAULT_SETTINGS, ...parsed };
+    // Auto-fill preconfigured key if local key is empty, and always use automatic model routing for retired models
+    if (!merged.geminiApiKey && PRECONFIGURED_KEY) {
+      merged.geminiApiKey = PRECONFIGURED_KEY;
+    }
+    // Always use automatic live model discovery so retired models never cause errors
+    merged.geminiModel = 'auto';
+    return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

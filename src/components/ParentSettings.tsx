@@ -87,7 +87,7 @@ export const ParentSettings: React.FC<Props> = ({
     onUpdateSettings({
       ...settings,
       geminiApiKey: cleanKey,
-      geminiModel: modelDraft,
+      geminiModel: 'auto',
       otaManifestUrl: otaUrlDraft.trim() || settings.otaManifestUrl,
       githubSyncToken: ghTokenDraft.trim(),
       githubSyncRepo: ghRepoDraft.trim() || settings.githubSyncRepo,
@@ -106,11 +106,11 @@ export const ParentSettings: React.FC<Props> = ({
     setTesting(true);
     setTestResult(null);
     try {
-      const msg = await testGeminiConnection(cleanKey, modelDraft);
+      const msg = await testGeminiConnection(cleanKey, 'auto');
       onUpdateSettings({
         ...settings,
         geminiApiKey: cleanKey,
-        geminiModel: modelDraft,
+        geminiModel: 'auto',
       });
       setTestResult({ ok: true, msg });
     } catch (e) {
@@ -318,21 +318,19 @@ export const ParentSettings: React.FC<Props> = ({
           onChange={(e) => setApiKeyDraft(e.target.value)}
         />
 
-        <label style={{ display: 'block', fontSize: 13, fontWeight: 700, margin: '10px 0 5px' }}>
-          النموذج المستخدم:
-        </label>
-        <select
-          className="select"
-          dir="ltr"
-          value={modelDraft}
-          onChange={(e) => setModelDraft(e.target.value)}
+        <div
+          style={{
+            marginTop: 10,
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: '#EDF4F1',
+            fontSize: 12.5,
+            color: '#0F4C3A',
+            fontWeight: 700,
+          }}
         >
-          <option value="gemini-2.5-flash">gemini-2.5-flash (الأفضل للصوت والتجويد — مع تبديل تلقائي)</option>
-          <option value="gemini-2.0-flash">gemini-2.0-flash (سريع ومستقر جداً)</option>
-          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (خفيف وسريع بدون ضغط)</option>
-          <option value="gemini-flash-latest">gemini-flash-latest (أحدث إصدار)</option>
-          <option value="gemini-2.5-pro">gemini-2.5-pro (تحليل أعمق)</option>
-        </select>
+          التبديل التلقائي للنماذج: مُفعّل دائماً ✓ (يكتشف التطبيق تلقائياً أحدث نماذج Gemini الفعّالة على حسابك ويبدّل فوراً عند أي ضغط دون أي تدخل يدوي).
+        </div>
 
         <div className="row-wrap" style={{ marginTop: 12 }}>
           <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleSaveSettings}>

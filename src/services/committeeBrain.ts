@@ -88,12 +88,77 @@ interface GeminiPart {
   };
 }
 
-const FALLBACK_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-2.5-flash-lite',
+const STATIC_FALLBACK_MODELS = [
+  'gemini-3.8-flash',
   'gemini-flash-latest',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
 ];
+
+let cachedDiscoveredModels: string[] | null = null;
+let cachedDiscoveryKey = '';
+let lastWorkingModel = '';
+
+export function getLastWorkingModel(): string {
+  return lastWorkingModel || (cachedDiscoveredModels?.[0] ?? 'تلقائي (Auto)');
+}
+
+function rankGeminiModel(name: string): number {
+  const n = name.toLowerCase();
+  if (n.includes('embedding') || n.includes('imagen') || n.includes('veo') || n.includes('aqa') || n.includes('tts') || n.includes('robotics') || n.includes('computer-use')) {
+    return 999;
+  }
+  if (n === 'gemini-flash-latest') return 1;
+  // Prefer newest 3.x / 4.x flash models first!
+  const flashVer = n.match(/^gemini-(\d+)(?:\.(\d+))?-flash(?:-latest)?$/);
+  if (flashVer) {
+    const major = parseInt(flashVer[1], 10);
+    const minor = parseInt(flashVer[2] || '0', 10);
+    return Math.max(2, 40 - (major * 10 + minor));
+  }
+  if (n.includes('flash-lite')) return 45;
+  if (n.includes('flash') && !n.includes('thinking') && !n.includes('exp')) return 50;
+  if (n.includes('flash')) return 60;
+  if (n.includes('pro') && !n.includes('2.5-pro') && !n.includes('1.0') && !n.includes('1.5')) return 70;
+  if (n.includes('gemini')) return 85;
+  return 200;
+}
+
+async function discoverAvailableModels(apiKey: string): Promise<string[]> {
+  const cleanKey = apiKey.trim();
+  if (cachedDiscoveredModels && cachedDiscoveredModels.length > 0 && cachedDiscoveryKey === cleanKey) {
+    return cachedDiscoveredModels;
+  }
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+      method: 'GET',
+      headers: { 'x-goog-api-key': cleanKey },
+    });
+    if (!res.ok) return STATIC_FALLBACK_MODELS;
+    const data = await res.json();
+    const list: Array<{ name?: string; supportedGenerationMethods?: string[] }> = data?.models || [];
+    const usable = list
+      .filter(
+        (m) =>
+          typeof m.name === 'string' &&
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent')
+      )
+      .map((m) => m.name!.replace(/^models\//, ''))
+      .filter((name) => rankGeminiModel(name) < 200)
+      .sort((a, b) => rankGeminiModel(a) - rankGeminiModel(b));
+
+    if (usable.length > 0) {
+      cachedDiscoveredModels = Array.from(new Set([...usable.slice(0, 8), ...STATIC_FALLBACK_MODELS]));
+      cachedDiscoveryKey = cleanKey;
+      return cachedDiscoveredModels;
+    }
+  } catch {
+    // Fallback silently to static list if discovery request fails
+  }
+  return STATIC_FALLBACK_MODELS;
+}
 
 async function callGeminiSingle<T>(
   apiKey: string,
@@ -151,53 +216,60 @@ async function callGeminiSingle<T>(
 
 async function callGeminiJson<T>(
   apiKey: string,
-  model: string,
+  preferredModel: string,
   systemInstruction: string,
   userParts: GeminiPart[]
 ): Promise<T> {
-  const queue = Array.from(new Set([model, ...FALLBACK_MODELS]));
+  const discovered = await discoverAvailableModels(apiKey);
+  const seed = [
+    ...(lastWorkingModel ? [lastWorkingModel] : []),
+    ...(preferredModel && preferredModel !== 'auto' ? [preferredModel] : []),
+    ...discovered,
+  ];
+  const queue = Array.from(new Set(seed)).slice(0, 10);
   let lastError: Error | null = null;
 
   for (let i = 0; i < queue.length; i++) {
     const candidate = queue[i];
     try {
-      return await callGeminiSingle<T>(apiKey, candidate, systemInstruction, userParts);
+      const result = await callGeminiSingle<T>(apiKey, candidate, systemInstruction, userParts);
+      lastWorkingModel = candidate;
+      return result;
     } catch (e) {
       const err = e as Error & { status?: number };
       lastError = err;
       const msg = (err.message || '').toLowerCase();
-      const isTransientOrModelIssue =
-        err.status === 503 ||
-        err.status === 429 ||
-        err.status === 404 ||
-        msg.includes('high demand') ||
-        msg.includes('overloaded') ||
-        msg.includes('unavailable') ||
-        msg.includes('not found') ||
-        msg.includes('quota');
-
-      // Stop immediately on invalid API key (400/401/403)
-      if (!isTransientOrModelIssue) {
-        throw new Error(`فشل الاتصال بنموذج Gemini: ${err.message}`);
+      // If API key itself is invalid/revoked, fail fast immediately
+      const isAuthFailure =
+        err.status === 401 ||
+        err.status === 403 ||
+        msg.includes('api key not valid') ||
+        msg.includes('reported as leaked') ||
+        msg.includes('invalid api key');
+      if (isAuthFailure) {
+        throw new Error(`مفتاح Gemini غير صالح أو منتهٍ: ${err.message}`);
       }
-      // Small backoff before trying next fallback model
-      await new Promise((r) => setTimeout(r, 450));
+      // Otherwise (503 high demand, 429 quota, 404 retired/no longer available, 400 unsupported), seamlessly try next live model!
+      await new Promise((r) => setTimeout(r, 350));
     }
   }
 
   throw new Error(
-    `خوادم Gemini تشهد ضغطاً مؤقتاً الآن (${lastError?.message || '503'}). أعد المحاولة بعد ثوانٍ قليلة.`
+    `تعذر الوصول لأي نموذج متاح حالياً (${lastError?.message || 'ضغط مؤقت'}). أعد المحاولة بعد ثوانٍ.`
   );
 }
 
-export async function testGeminiConnection(apiKey: string, model: string): Promise<string> {
+export async function testGeminiConnection(apiKey: string, model = 'auto'): Promise<string> {
+  cachedDiscoveredModels = null;
+  lastWorkingModel = '';
   const res = await callGeminiJson<{ status: string; message: string }>(
     apiKey,
     model,
     'أنت مساعد فحص اتصال. أجب دائماً بصيغة JSON فقط: {"status":"ok","message":"رسالة قصيرة بالعربية"}',
     [{ text: 'اختبار اتصال لجنة الوقف 2027.' }]
   );
-  return res.message || 'تم الاتصال بنجاح بعقل اللجنة الذكي!';
+  const activeName = lastWorkingModel ? ` (${lastWorkingModel})` : '';
+  return `${res.message || 'تم الاتصال بنجاح بعقل اللجنة الذكي!'}${activeName}`;
 }
 
 function scoreToVerdict(score: number): CommitteeEvaluation['verdict'] {
