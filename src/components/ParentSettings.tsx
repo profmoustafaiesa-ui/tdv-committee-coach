@@ -70,10 +70,23 @@ export const ParentSettings: React.FC<Props> = ({
   const { overall, axes } = computeReadiness(progress, bundle);
   const weakest = [...axes].sort((a, b) => a.score - b.score).slice(0, 3);
 
+  const extractCleanApiKey = (raw: string): string => {
+    const trimmed = raw.trim();
+    const headerMatch = trimmed.match(/x-goog-api-key:\s*([A-Za-z0-9._-]+)/i);
+    if (headerMatch?.[1]) return headerMatch[1].trim();
+    const queryMatch = trimmed.match(/[?&]key=([A-Za-z0-9._-]+)/i);
+    if (queryMatch?.[1]) return queryMatch[1].trim();
+    const tokenMatch = trimmed.match(/\b((?:AIza|AQ\.)[A-Za-z0-9._-]{16,})\b/);
+    if (tokenMatch?.[1]) return tokenMatch[1].trim();
+    return trimmed;
+  };
+
   const handleSaveSettings = () => {
+    const cleanKey = extractCleanApiKey(apiKeyDraft);
+    setApiKeyDraft(cleanKey);
     onUpdateSettings({
       ...settings,
-      geminiApiKey: apiKeyDraft.trim(),
+      geminiApiKey: cleanKey,
       geminiModel: modelDraft,
       otaManifestUrl: otaUrlDraft.trim() || settings.otaManifestUrl,
       githubSyncToken: ghTokenDraft.trim(),
@@ -84,17 +97,19 @@ export const ParentSettings: React.FC<Props> = ({
   };
 
   const handleTestGemini = async () => {
-    if (!apiKeyDraft.trim()) {
+    const cleanKey = extractCleanApiKey(apiKeyDraft);
+    setApiKeyDraft(cleanKey);
+    if (!cleanKey) {
       setTestResult({ ok: false, msg: 'أدخل مفتاح Gemini API أولاً.' });
       return;
     }
     setTesting(true);
     setTestResult(null);
     try {
-      const msg = await testGeminiConnection(apiKeyDraft.trim(), modelDraft);
+      const msg = await testGeminiConnection(cleanKey, modelDraft);
       onUpdateSettings({
         ...settings,
-        geminiApiKey: apiKeyDraft.trim(),
+        geminiApiKey: cleanKey,
         geminiModel: modelDraft,
       });
       setTestResult({ ok: true, msg });
@@ -298,7 +313,7 @@ export const ParentSettings: React.FC<Props> = ({
           type="password"
           className="input"
           dir="ltr"
-          placeholder="AIzaSy..."
+          placeholder="AQ.... أو AIzaSy..."
           value={apiKeyDraft}
           onChange={(e) => setApiKeyDraft(e.target.value)}
         />
@@ -312,7 +327,8 @@ export const ParentSettings: React.FC<Props> = ({
           value={modelDraft}
           onChange={(e) => setModelDraft(e.target.value)}
         >
-          <option value="gemini-2.5-flash">gemini-2.5-flash (الأفضل للصوت والتجويد — مُوصى به)</option>
+          <option value="gemini-flash-latest">gemini-flash-latest (الأحدث والأسرع — مُوصى به)</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash (ممتاز للصوت والتجويد)</option>
           <option value="gemini-2.0-flash">gemini-2.0-flash (سريع ومستقر)</option>
           <option value="gemini-2.5-pro">gemini-2.5-pro (تحليل أعمق)</option>
         </select>

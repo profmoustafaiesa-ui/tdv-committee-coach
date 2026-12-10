@@ -10,8 +10,8 @@ import type {
   VisualSessionRecord,
 } from '../types';
 
-export const APP_VERSION = '1.2.0';
-export const APP_VERSION_CODE = 3;
+export const APP_VERSION = '1.2.1';
+export const APP_VERSION_CODE = 4;
 export const DEFAULT_OTA_MANIFEST_URL =
   'https://profmoustafaiesa-ui.github.io/tdv-committee-coach/ota/manifest.json';
 
@@ -24,7 +24,7 @@ const KEYS = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-flash-latest',
   otaManifestUrl: DEFAULT_OTA_MANIFEST_URL,
   autoCheckOta: true,
   autoSpeakReplies: true,

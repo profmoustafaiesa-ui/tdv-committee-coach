@@ -1,10 +1,10 @@
 {
-  "appVersion": "1.2.0",
-  "appVersionCode": 3,
+  "appVersion": "1.2.1",
+  "appVersionCode": 4,
   "contentVersion": "1.0.0",
-  "updatedAt": "2026-12-10T09:50:00Z",
+  "updatedAt": "2026-12-10T10:04:00Z",
   "contentUrl": "https://profmoustafaiesa-ui.github.io/tdv-committee-coach/ota/content-bundle.json",
   "apkDownloadUrl": "https://github.com/profmoustafaiesa-ui/tdv-committee-coach/releases/latest/download/TDV-Committee-Coach.apk",
-  "releaseNotes": "تحديث v1.2.0 — واجهة الدردشة الحية بـ 3 شخصيات (لجنة المقابلة + الكوتش المصري + مستشار المنحة للأهل) + حقن دستور المنحة والذاكرة التراكمية لمستوى الابن + جسر المزامنة ثنائي الاتجاه مع Antigravity.",
+  "releaseNotes": "تحديث v1.2.1 — دعم كامل لمفاتيح Gemini الجديدة (AQ. و AIzaSy) عبر ترويسة x-goog-api-key + استخراج تلقائي للمفتاح عند لصق أمر curl + دعم نموذج gemini-flash-latest.",
   "forceUpdate": false
 }
