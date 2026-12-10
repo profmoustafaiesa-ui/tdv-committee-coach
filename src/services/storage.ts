@@ -2,6 +2,7 @@ import defaultBundleRaw from '../data/contentBundle.json';
 import type {
   AppSettings,
   AxisId,
+  CommitteeChatTurn,
   CommitteeEvaluation,
   ContentBundle,
   QuranEvaluation,
@@ -9,8 +10,8 @@ import type {
   VisualSessionRecord,
 } from '../types';
 
-export const APP_VERSION = '1.1.0';
-export const APP_VERSION_CODE = 2;
+export const APP_VERSION = '1.2.0';
+export const APP_VERSION_CODE = 3;
 export const DEFAULT_OTA_MANIFEST_URL =
   'https://profmoustafaiesa-ui.github.io/tdv-committee-coach/ota/manifest.json';
 
@@ -18,6 +19,7 @@ const KEYS = {
   SETTINGS: 'tdv_coach_settings_v1',
   PROGRESS: 'tdv_coach_progress_v1',
   OTA_BUNDLE: 'tdv_coach_ota_bundle_v1',
+  CHAT_HISTORY: 'tdv_coach_chat_history_v1',
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -25,8 +27,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   geminiModel: 'gemini-2.5-flash',
   otaManifestUrl: DEFAULT_OTA_MANIFEST_URL,
   autoCheckOta: true,
+  autoSpeakReplies: true,
   voiceRate: 1.0,
   studentName: 'بطل المنحة',
+  githubSyncToken: '',
+  githubSyncRepo: 'profmoustafaiesa-ui/tdv-student-sync',
 };
 
 export const DEFAULT_PROGRESS: UserProgress = {
@@ -38,6 +43,16 @@ export const DEFAULT_PROGRESS: UserProgress = {
   lastActiveDate: new Date().toISOString().slice(0, 10),
   totalPracticeMinutes: 0,
 };
+
+export const DEFAULT_CHAT_HISTORY: CommitteeChatTurn[] = [
+  {
+    id: 'init_1',
+    role: 'committee',
+    persona: 'committee',
+    text: 'السلام عليكم ورحمة الله وبركاته. أهلاً بك في قاعة مقابلة وقف الديانة التركي (TDV 2027). هذه الواجهة تحمل كامل دستور المنحة ومنهج التدريب والذاكرة التراكمية لمستواك. تفضل بالجلوس وعرّفنا بنفسك أولاً، ولماذا اخترت التقديم لمدارس الأناضول إمام وخطيب الدولية؟',
+    timestamp: new Date().toISOString(),
+  },
+];
 
 export function loadSettings(): AppSettings {
   try {
@@ -51,6 +66,21 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(settings: AppSettings): void {
   localStorage.setItem(KEYS.SETTINGS, JSON.stringify(settings));
+}
+
+export function loadChatHistory(): CommitteeChatTurn[] {
+  try {
+    const raw = localStorage.getItem(KEYS.CHAT_HISTORY);
+    if (!raw) return [...DEFAULT_CHAT_HISTORY];
+    const parsed = JSON.parse(raw) as CommitteeChatTurn[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...DEFAULT_CHAT_HISTORY];
+  } catch {
+    return [...DEFAULT_CHAT_HISTORY];
+  }
+}
+
+export function saveChatHistory(turns: CommitteeChatTurn[]): void {
+  localStorage.setItem(KEYS.CHAT_HISTORY, JSON.stringify(turns.slice(-60)));
 }
 
 export function loadProgress(): UserProgress {
@@ -167,7 +197,7 @@ export function toggleMasteredQuestion(
 export interface AxisReadiness {
   axisId: AxisId;
   label: string;
-  score: number; // 0-100
+  score: number;
   attempts: number;
 }
 

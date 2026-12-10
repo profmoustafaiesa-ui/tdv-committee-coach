@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type {
   AppSettings,
+  CommitteeChatTurn,
   CommitteeEvaluation,
   ContentBundle,
   OTAStatus,
@@ -24,9 +25,11 @@ import {
   addCommitteeEvaluation,
   addQuranEvaluation,
   addVisualSession,
+  loadChatHistory,
   loadContentBundle,
   loadProgress,
   loadSettings,
+  saveChatHistory,
   saveSettings,
   toggleMasteredQuestion,
 } from './services/storage';
@@ -41,12 +44,13 @@ type TabKey = 'home' | 'committee' | 'visual' | 'curriculum' | 'parent';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
-  const [committeeSubMode, setCommitteeSubMode] = useState<'interview' | 'quran' | 'chat'>('interview');
+  const [committeeSubMode, setCommitteeSubMode] = useState<'interview' | 'quran' | 'chat'>('chat');
   const [focusedQuestion, setFocusedQuestion] = useState<QuestionItem | null>(null);
 
   const [bundle, setBundle] = useState<ContentBundle>(() => loadContentBundle());
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
+  const [chatHistory, setChatHistory] = useState<CommitteeChatTurn[]>(() => loadChatHistory());
 
   const [ota, setOta] = useState<OTAStatus>(() => ({
     checking: false,
@@ -100,6 +104,11 @@ export const App: React.FC = () => {
     saveSettings(next);
   };
 
+  const handleUpdateChatHistory = (turns: CommitteeChatTurn[]) => {
+    setChatHistory(turns);
+    saveChatHistory(turns);
+  };
+
   const handleSaveEvaluation = (ev: CommitteeEvaluation) => {
     setProgress((prev) => addCommitteeEvaluation(prev, ev));
   };
@@ -135,13 +144,12 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {/* Top Sticky Header */}
       <header className="top-header">
         <div className="brand-group">
           <div className="brand-mark">وقف</div>
           <div>
             <h1 className="brand-title">لجنة الوقف 2027</h1>
-            <p className="brand-sub">محاكي مقابلة مدارس الأناضول إمام وخطيب</p>
+            <p className="brand-sub">واجهة محاكي المقابلة والألعاب البصرية</p>
           </div>
         </div>
         <div className="header-badges">
@@ -155,7 +163,6 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="main-content">
         {activeTab === 'home' && (
           <HomeHub
@@ -171,11 +178,15 @@ export const App: React.FC = () => {
         {activeTab === 'committee' && (
           <CommitteeRoom
             bundle={bundle}
+            progress={progress}
             settings={settings}
+            chatHistory={chatHistory}
             initialSubMode={committeeSubMode}
             focusedQuestion={focusedQuestion}
             onSaveEvaluation={handleSaveEvaluation}
             onSaveQuranEvaluation={handleSaveQuranEvaluation}
+            onUpdateChatHistory={handleUpdateChatHistory}
+            onUpdateSettings={handleUpdateSettings}
             onOpenSettings={() => handleNavigate('parent')}
           />
         )}
@@ -201,6 +212,7 @@ export const App: React.FC = () => {
           <ParentSettings
             bundle={bundle}
             progress={progress}
+            chatHistory={chatHistory}
             settings={settings}
             ota={ota}
             onUpdateSettings={handleUpdateSettings}
@@ -209,7 +221,6 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Bottom Tab Navigation */}
       <nav className="bottom-nav" aria-label="التنقل الرئيسي">
         <button
           className={`nav-item ${activeTab === 'home' ? 'active' : ''}`}

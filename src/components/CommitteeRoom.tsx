@@ -6,20 +6,23 @@ import {
   Loader2,
   MessageSquare,
   Mic,
+  RefreshCw,
   Send,
   Sparkles,
   Square,
   Volume2,
   VolumeX,
-  RefreshCw,
 } from 'lucide-react';
 import type {
   AppSettings,
+  ChatPersona,
+  CommitteeChatTurn,
   CommitteeEvaluation,
   ContentBundle,
   QuestionItem,
   QuranEvaluation,
   QuranPassage,
+  UserProgress,
 } from '../types';
 import {
   evaluateAnswerOffline,
@@ -27,7 +30,6 @@ import {
   evaluateQuranAudioWithGemini,
   evaluateQuranOffline,
   runLiveCommitteeChatTurn,
-  type CommitteeChatTurn,
 } from '../services/committeeBrain';
 import {
   VoiceRecorder,
@@ -40,28 +42,54 @@ import {
 
 interface Props {
   bundle: ContentBundle;
+  progress: UserProgress;
   settings: AppSettings;
+  chatHistory: CommitteeChatTurn[];
   initialSubMode?: 'interview' | 'quran' | 'chat';
   focusedQuestion?: QuestionItem | null;
   onSaveEvaluation: (ev: CommitteeEvaluation) => void;
   onSaveQuranEvaluation: (ev: QuranEvaluation) => void;
+  onUpdateChatHistory: (turns: CommitteeChatTurn[]) => void;
+  onUpdateSettings: (next: AppSettings) => void;
   onOpenSettings: () => void;
 }
 
+const PERSONA_META: Record<ChatPersona, { label: string; badge: string; welcome: string }> = {
+  committee: {
+    label: 'لجنة المقابلة',
+    badge: 'لجنة وقف الديانة التركي',
+    welcome:
+      'السلام عليكم ورحمة الله وبركاته. أهلاً بك في قاعة المقابلة الرسمية. خذ نفساً هادئاً وعرّفنا بنفسك، ولماذا اخترت التقديم لمدارس الأناضول إمام وخطيب الدولية؟',
+  },
+  coach: {
+    label: 'الكوتش المصري',
+    badge: 'الكوتش المصري الخاص',
+    welcome:
+      'أهلاً يا بطل! أنا الكوتش بتاعك ومعايا سجل مستواك كامل. قولي إيه أكتر سؤال قلقان منه أو تحب نتمرن على أنهي محور النهارده ونظبط إجابتك سوا؟',
+  },
+  advisor: {
+    label: 'مستشار المنحة للأهل',
+    badge: 'مستشار دستور المنحة 2027',
+    welcome:
+      'أهلاً بحضرتك يا فندم. أنا مستشار المنحة ومحمّل بكامل دستور 2026/2027 وتفاصيل الأوراق والتصديقات وتقدم ابنك. اسألني أي سؤال عن المنحة أو خطة التدريب الأسبوعية.',
+  },
+};
+
 export const CommitteeRoom: React.FC<Props> = ({
   bundle,
+  progress,
   settings,
+  chatHistory,
   initialSubMode = 'interview',
   focusedQuestion,
   onSaveEvaluation,
   onSaveQuranEvaluation,
+  onUpdateChatHistory,
+  onUpdateSettings,
   onOpenSettings,
 }) => {
   const [subMode, setSubMode] = useState<'interview' | 'quran' | 'chat'>(initialSubMode);
-  const allQuestions = useMemo(
-    () => bundle.modules.flatMap((m) => m.questions),
-    [bundle]
-  );
+  const allQuestions = useMemo(() => bundle.modules.flatMap((m) => m.questions), [bundle]);
 
   // Interview state
   const [selectedModuleId, setSelectedModuleId] = useState<string>('ALL');
@@ -81,12 +109,7 @@ export const CommitteeRoom: React.FC<Props> = ({
   const [quranEval, setQuranEval] = useState<QuranEvaluation | null>(null);
 
   // Live Chat state
-  const [chatHistory, setChatHistory] = useState<CommitteeChatTurn[]>([
-    {
-      role: 'committee',
-      text: 'السلام عليكم ورحمة الله وبركاته. أهلاً بك في قاعة مقابلة وقف الديانة التركي (TDV). تفضل بالجلوس وخذ نفساً هادئاً... عرّفنا بنفسك أولاً، ولماذا اخترت التقديم لمدارس الأناضول إمام وخطيب الدولية؟',
-    },
-  ]);
+  const [chatPersona, setChatPersona] = useState<ChatPersona>('committee');
   const [chatInput, setChatInput] = useState('');
   const [chatAudio, setChatAudio] = useState<RecordedAudioResult | null>(null);
 
@@ -101,6 +124,7 @@ export const CommitteeRoom: React.FC<Props> = ({
   const recorderRef = useRef<VoiceRecorder | null>(null);
   const sttRef = useRef<SpeechRecognizerHandle | null>(null);
   const timerRef = useRef<number | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const hasGemini = Boolean(settings.geminiApiKey.trim());
 
@@ -120,6 +144,10 @@ export const CommitteeRoom: React.FC<Props> = ({
   }, [focusedQuestion]);
 
   useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatHistory, subMode]);
+
+  useEffect(() => {
     return () => {
       recorderRef.current?.cancel();
       sttRef.current?.stop();
@@ -134,9 +162,8 @@ export const CommitteeRoom: React.FC<Props> = ({
         ? allQuestions
         : bundle.modules.find((m) => m.id === modId)?.questions || allQuestions;
     const filtered = pool.filter((q) => q.id !== currentQuestion?.id);
-    const chosen = filtered.length > 0
-      ? filtered[Math.floor(Math.random() * filtered.length)]
-      : pool[0];
+    const chosen =
+      filtered.length > 0 ? filtered[Math.floor(Math.random() * filtered.length)] : pool[0];
     setCurrentQuestion(chosen);
     setAnswerText('');
     setRecordedAudio(null);
@@ -224,6 +251,8 @@ export const CommitteeRoom: React.FC<Props> = ({
           question: currentQuestion,
           textAnswer: answerText.trim(),
           audio: recordedAudio,
+          progress,
+          bundle,
         });
       } else {
         ev = evaluateAnswerOffline({
@@ -234,6 +263,9 @@ export const CommitteeRoom: React.FC<Props> = ({
       }
       setEvaluation(ev);
       onSaveEvaluation(ev);
+      if (settings.autoSpeakReplies) {
+        speakText(ev.committeeReaction, 'ar', settings.voiceRate);
+      }
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : 'حدث خطأ أثناء تقييم الإجابة');
     } finally {
@@ -287,10 +319,27 @@ export const CommitteeRoom: React.FC<Props> = ({
     }
   };
 
+  const handleSwitchPersona = (next: ChatPersona) => {
+    setChatPersona(next);
+    const meta = PERSONA_META[next];
+    onUpdateChatHistory([
+      ...chatHistory,
+      {
+        id: `p_${Date.now()}`,
+        role: 'committee',
+        persona: next,
+        text: meta.welcome,
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+  };
+
   const handleSendChatTurn = async () => {
     if (!chatInput.trim() && !chatAudio) return;
     if (!hasGemini) {
-      setErrorMsg('الحوار الحر الحي مع اللجنة يحتاج تفعيل مفتاح Gemini API المجاني من تبويب «الأب والإعدادات».');
+      setErrorMsg(
+        'واجهة الدردشة الحية بالذاكرة الكاملة تحتاج تفعيل مفتاح Gemini API المجاني من تبويب «الأب والتحديث».'
+      );
       return;
     }
     setIsEvaluating(true);
@@ -304,24 +353,36 @@ export const CommitteeRoom: React.FC<Props> = ({
       const res = await runLiveCommitteeChatTurn({
         apiKey: settings.geminiApiKey,
         model: settings.geminiModel,
+        persona: chatPersona,
         history: chatHistory,
         studentMessage: localInput,
         audio: localAudio,
+        progress,
+        bundle,
       });
-      setChatHistory((prev) => [
-        ...prev,
+      const updatedTurns: CommitteeChatTurn[] = [
+        ...chatHistory,
         {
+          id: `st_${Date.now()}`,
           role: 'student',
+          persona: chatPersona,
           text: res.studentTranscript || localInput || 'إجابة صوتية',
-          score: res.turnScore,
+          score: res.turnScore && res.turnScore > 0 ? res.turnScore : undefined,
           coachNote: res.coachTip,
+          timestamp: new Date().toISOString(),
         },
         {
+          id: `ai_${Date.now() + 1}`,
           role: 'committee',
+          persona: chatPersona,
           text: res.committeeReply,
+          timestamp: new Date().toISOString(),
         },
-      ]);
-      speakText(res.committeeReply, 'ar', settings.voiceRate);
+      ];
+      onUpdateChatHistory(updatedTurns);
+      if (settings.autoSpeakReplies) {
+        speakText(res.committeeReply, 'ar', settings.voiceRate);
+      }
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : 'فشل الاتصال باللجنة الحية');
     } finally {
@@ -351,6 +412,12 @@ export const CommitteeRoom: React.FC<Props> = ({
       {/* Sub-mode Switcher */}
       <div className="pill-tabs">
         <button
+          className={`pill-tab ${subMode === 'chat' ? 'active' : ''}`}
+          onClick={() => setSubMode('chat')}
+        >
+          <MessageSquare size={14} style={{ verticalAlign: 'middle' }} /> واجهة الدردشة الحية
+        </button>
+        <button
           className={`pill-tab ${subMode === 'interview' ? 'active' : ''}`}
           onClick={() => setSubMode('interview')}
         >
@@ -361,12 +428,6 @@ export const CommitteeRoom: React.FC<Props> = ({
           onClick={() => setSubMode('quran')}
         >
           <BookOpen size={14} style={{ verticalAlign: 'middle' }} /> اختبار القرآن والتجويد
-        </button>
-        <button
-          className={`pill-tab ${subMode === 'chat' ? 'active' : ''}`}
-          onClick={() => setSubMode('chat')}
-        >
-          <MessageSquare size={14} style={{ verticalAlign: 'middle' }} /> مقابلة حية متصلة
         </button>
       </div>
 
@@ -419,12 +480,11 @@ export const CommitteeRoom: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Committee Question Card */}
           <div className="card card-emerald-soft">
             <div className="row-between" style={{ marginBottom: 8 }}>
               <span className="tag">{currentQuestion.axisLabel}</span>
               <span className={`tag ${hasGemini ? 'gold' : ''}`}>
-                {hasGemini ? 'اللجنة الذكية بالصوت مفعّلة' : 'الوضع الأوفلاين'}
+                {hasGemini ? 'اللجنة الذكية + ذاكرة الطالب ✓' : 'الوضع الأوفلاين'}
               </span>
             </div>
             <p style={{ margin: '0 0 12px', fontSize: 16.5, fontWeight: 800, lineHeight: 1.75 }}>
@@ -465,7 +525,6 @@ export const CommitteeRoom: React.FC<Props> = ({
             )}
           </div>
 
-          {/* Multimodal Answer Input Card */}
           <div className="card">
             <h3 className="section-heading" style={{ fontSize: 14.5 }}>
               أجب أمام اللجنة (بالصوت أو بالكتابة)
@@ -526,7 +585,6 @@ export const CommitteeRoom: React.FC<Props> = ({
             </button>
           </div>
 
-          {/* Committee Scorecard Result */}
           {evaluation && (
             <div className="card">
               <div className="score-banner">
@@ -587,9 +645,7 @@ export const CommitteeRoom: React.FC<Props> = ({
 
               {evaluation.improvements.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
-                  <strong style={{ fontSize: 13.5, color: '#B83B2E' }}>
-                    كيف ترفع درجتك إلى 95%+:
-                  </strong>
+                  <strong style={{ fontSize: 13.5, color: '#B83B2E' }}>كيف ترفع درجتك إلى 95%+:</strong>
                   <ul className="clean-list">
                     {evaluation.improvements.map((s, i) => (
                       <li key={i}>{s}</li>
@@ -768,20 +824,28 @@ export const CommitteeRoom: React.FC<Props> = ({
         </>
       )}
 
-      {/* ==================== SUBMODE 3: LIVE CONTINUOUS COMMITTEE CHAT ==================== */}
+      {/* ==================== SUBMODE 3: FULL 3-PERSONA LIVE WORKSPACE GUI CHAT ==================== */}
       {subMode === 'chat' && (
         <div className="card">
           <div className="row-between" style={{ marginBottom: 10 }}>
-            <h3 className="section-heading" style={{ margin: 0, fontSize: 15 }}>
-              <MessageSquare size={17} color="#0F4C3A" /> قاعة الحوار المتصل مع اللجنة
-            </h3>
+            <div>
+              <h3 className="section-heading" style={{ margin: 0, fontSize: 15 }}>
+                <MessageSquare size={17} color="#0F4C3A" /> واجهة الدردشة الحية (بذاكرة المنحة الكاملة)
+              </h3>
+              <span className="muted" style={{ fontSize: 11.5 }}>
+                تحمل دستور 2027 + سجل درجاتك وأضعف محاورك تلقائياً
+              </span>
+            </div>
             <button
               className="btn btn-soft btn-sm"
               onClick={() =>
-                setChatHistory([
+                onUpdateChatHistory([
                   {
+                    id: `rst_${Date.now()}`,
                     role: 'committee',
-                    text: 'السلام عليكم ورحمة الله وبركاته. أهلاً بك في جلسة مقابلة جديدة. تفضل بتقديم نفسك للجنة في دقيقة واحدة.',
+                    persona: chatPersona,
+                    text: PERSONA_META[chatPersona].welcome,
+                    timestamp: new Date().toISOString(),
                   },
                 ])
               }
@@ -790,21 +854,58 @@ export const CommitteeRoom: React.FC<Props> = ({
             </button>
           </div>
 
+          {/* 3-Persona Switcher */}
+          <div className="row-wrap" style={{ marginBottom: 10 }}>
+            {(['committee', 'coach', 'advisor'] as ChatPersona[]).map((p) => (
+              <button
+                key={p}
+                className={`btn btn-sm ${chatPersona === p ? 'btn-primary' : 'btn-soft'}`}
+                onClick={() => handleSwitchPersona(p)}
+              >
+                {PERSONA_META[p].label}
+              </button>
+            ))}
+            <button
+              className={`btn btn-sm ${settings.autoSpeakReplies ? 'btn-gold' : 'btn-soft'}`}
+              onClick={() =>
+                onUpdateSettings({ ...settings, autoSpeakReplies: !settings.autoSpeakReplies })
+              }
+              title="قراءة ردود اللجنة تلقائياً بالصوت"
+            >
+              {settings.autoSpeakReplies ? <Volume2 size={14} /> : <VolumeX size={14} />}
+              {settings.autoSpeakReplies ? 'نطق تلقائي' : 'صامت'}
+            </button>
+          </div>
+
           <div className="chat-stream">
             {chatHistory.map((turn, idx) => (
-              <div key={idx} className={`chat-bubble ${turn.role}`}>
-                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.78, marginBottom: 3 }}>
-                  {turn.role === 'committee' ? 'لجنة وقف الديانة التركي' : 'أنت (المتقدم)'}
-                  {turn.score !== undefined ? ` • التقييم: ${turn.score}%` : ''}
+              <div key={turn.id || idx} className={`chat-bubble ${turn.role}`}>
+                <div className="row-between" style={{ fontSize: 11, fontWeight: 800, opacity: 0.82, marginBottom: 3 }}>
+                  <span>
+                    {turn.role === 'committee'
+                      ? PERSONA_META[turn.persona || 'committee'].badge
+                      : 'أنت'}
+                    {turn.score !== undefined ? ` • التقييم: ${turn.score}%` : ''}
+                  </span>
+                  {turn.role === 'committee' && (
+                    <button
+                      style={{ opacity: 0.9 }}
+                      onClick={() => speakText(turn.text, 'ar', settings.voiceRate)}
+                      title="استمع لهذا الرد"
+                    >
+                      <Volume2 size={13} />
+                    </button>
+                  )}
                 </div>
                 <div>{turn.text}</div>
                 {turn.coachNote && (
                   <div className="coach-inline-note">
-                    <strong>الكوتش:</strong> {turn.coachNote}
+                    <strong>توجيه الكوتش:</strong> {turn.coachNote}
                   </div>
                 )}
               </div>
             ))}
+            <div ref={chatEndRef} />
           </div>
 
           <div className="divider" />
@@ -820,13 +921,17 @@ export const CommitteeRoom: React.FC<Props> = ({
               className={`btn ${isRecording ? 'btn-danger' : 'btn-soft'}`}
               style={{ padding: '11px 12px', flexShrink: 0 }}
               onClick={() => toggleRecording('chat')}
-              title="تسجيل صوتي للجنة"
+              title="تسجيل صوتي"
             >
               {isRecording ? <Square size={18} /> : <Mic size={18} />}
             </button>
             <input
               className="input"
-              placeholder={isRecording ? `جارٍ التسجيل (${recSeconds}ث)...` : 'اكتب ردك للجنة أو سجّله بالمايك...'}
+              placeholder={
+                isRecording
+                  ? `جارٍ التسجيل (${recSeconds}ث)...`
+                  : 'تحدث أو اكتب رسالتك للجنة أو الكوتش أو المستشار...'
+              }
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               onKeyDown={(e) => {

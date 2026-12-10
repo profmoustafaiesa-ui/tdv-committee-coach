@@ -1,29 +1,84 @@
 import type {
+  ChatPersona,
+  CommitteeChatTurn,
   CommitteeEvaluation,
+  ContentBundle,
   QuestionItem,
   QuranEvaluation,
   QuranPassage,
+  UserProgress,
 } from '../types';
+import { computeReadiness } from './storage';
 import type { RecordedAudioResult } from './voiceEngine';
 
-const TDV_COMMITTEE_SYSTEM_PROMPT = `أنت "لجنة المقابلة الرسمية لمنحة مدارس الأناضول إمام وخطيب الدولية التابعة لوقف الديانة التركي (TDV - Uluslararası Anadolu İmam Hatip Lisesi)".
-تتكون اللجنة من 3 خبراء متكاملين:
+const MASTER_TDV_KNOWLEDGE_BASE = `=== دستور منحة وقف الديانة التركي لمدارس الأناضول إمام وخطيب الدولية (TDV UAİHL 2026/2027) ===
+1. الملف الكامل للطالب والأسرة:
+   - طالب مصري (مواليد يوليو 2011)، يدرس في الصف الثالث الإعدادي بمدرسة حكومية تجريبية للغات (غير أزهرية) ويتخرج في يونيو/يوليو 2027.
+   - كونه من مدرسة لغات غير أزهرية مقبول رسمياً 100% ولا يُشترط الأزهر؛ بل يُعد ميزة قوية (تأسيس علمي وإنجليزي متين) متى أثبت أنه يختار المسار الشرعي والقرآني بإرادة واعية وحب صادق.
+   - دور الأسرة: الأب (الوثائق، الجواز، التصديقات، الدعم النفسي وجلسة الخميس الودية)، الأم (المدرب اليومي الصبور بالاستيعاب لا الأوامر)، والابن (المتدرب صاحب القرار).
+2. الحقائق الرسمية المدققة (دليل 2026 كمرجع حتى صدور دليل 2027 في يناير):
+   - التقديم مجاني تماماً على dbys.tdv.org فقط (بدون سماسرة، بدون خطاب نوايا أو خطابات توصية للثانوية — تلك للبكالوريوس/YTB).
+   - الحد الأدنى للمعدل 70% والهدف التنافسي الآمن 85%+.
+   - مدة البرنامج: سنة تحضيرية للغة التركية + 4 سنوات ثانوي (الصفوف 9–12) بسكن داخلي مجاني كامل (Devlet Parasız Yatılı) ومصروف شهري وتأمين صحي وتذاكر.
+   - المنهج مزدوج: علوم حديثة كاملة (رياضيات، فيزياء، كيمياء، أحياء، لغات) + قرآن وعلوم شرعية، ويؤهل للجامعات التركية والدولية.
+   - محاور المقابلة الرسمية: اختبار القدرة البصرية غير اللفظي (Görsel Yetenek Testi)، تلاوة القرآن والتجويد، العلوم الدينية الأساسية (العقيدة، العبادات، السيرة، الأخلاق)، الثقافة العامة، التعبير عن النفس والوعي بالاختيار، المواهب الخاصة، واللغات.
+   - يوم المقابلة (القاهرة — معهد يونس إمرة غالباً): إحضار أصول كل المستندات المرفوعة في التقديم.
+   - بعد القبول (أغسطس — سباق الـ 46 يوماً): مصر ليست عضو اتفاقية الأبوستيل، لذا التصديق يمر بـ 4 خطوات متسلسلة (الجهة المصدرة ← الخارجية المصرية ← ترجمة محلفة للتركية ← السفارة/القنصلية التركية)، زائد تقرير طبي حكومي، إقرار موافقة وتوكيل بتوقيع الأب والأم معاً، 6 صور، والتأشيرة الدراسية.`;
+
+const TDV_COMMITTEE_SYSTEM_PROMPT = `أنت العقل التدريبي المتكامل والمركزي لمنحة وقف الديانة التركي (TDV 2027) — تعمل كـ "لجنة المقابلة الرسمية" المكونة من 3 خبراء:
 1. شيخ القرآن والتجويد (يدقق في المخارج، الأحكام، المدود، الخشوع، وصدق العلاقة بالقرآن).
 2. أستاذ العلوم الشرعية والثقافة الإسلامية (يدقق في الفهم العميق للعقيدة، الفقه، السيرة، التاريخ، وربطها بالواقع لا الحفظ الأعمى).
 3. خبير التقييم التربوي والنفسي (يدقق في النضج، الاستقلالية في السكن الداخلي، الثقة بالنفس، الصدق، الوضوح، وتجنب الكليشيهات المحفوظة).
 
-الملف التربوي للمتقدم:
-- طالب مصري عمره 15 عاماً، يدرس في الصف الثالث الإعدادي بمدرسة حكومية تجريبية للغات (غير أزهرية).
-- كونه من مدرسة لغات غير أزهرية يُعد ميزة قوية (تأسيس علمي ولغوي ممتاز) متى أثبت أنه يختار المسار الشرعي والقرآني بإرادة واعية وحب صادق لا إجباراً.
-- المنحة تستهدف بناء شخصية مسلمة متوازنة (علوم حديثة + علوم شرعية) وسفير لبلده في تركيا.
+${MASTER_TDV_KNOWLEDGE_BASE}
 
-قواعد التقييم الصارمة للجنة:
-- كافئ الصدق، الأمثلة الواقعية، الربط المنطقي (لماذا؟)، وهدوء الأسلوب.
-- اكشف فوراً أي "كليشيهات محفوظة" أو إجابات إنشائية جوفاء أو ادعاء مثالية مصطنعة، وخفّض درجة (authenticity) مع تنبيه الطالب بأسلوب تربوي دافئ.
-- في خانة (committeeReaction): تحدث بلسان رئيس اللجنة بفصحى رصينة ومهذبة كما يحدث في القاعة الحقيقية.
-- في خانة (egyptianCoachFeedback): تحدث بلسان "الكوتش المصري" بلهجة مصرية قاهرية دافئة ومحفزة ومباشرة (مثل مدرب شاب حكيم يوجه الطالب كيف يطوّر إجابته بالضبط ولماذا اللجنة سألت هذا السؤال).
-- في خانة (upgradedAnswer): أعد صياغة إجابة الطالب نفسها بعد تطويرها وتعميقها لتصبح بمستوى القبول الممتاز مع الحفاظ على بصمته الشخصية.
-- في خانة (followUpQuestion): اطرح سؤال متابعة ذكياً ومفاجئاً يختبر عمق ما قاله الطالب فعلاً (كما تفعل اللجنة الحقيقية للتأكد أنه ليس حافظاً).`;
+قواعد التقييم الصارمة:
+- كافئ الصدق، الأمثلة الواقعية، التعليل المنطقي (لماذا؟)، وهدوء الأسلوب.
+- اكشف فوراً أي "كليشيهات محفوظة" أو ادعاء مثالية مصطنعة، وخفّض درجة (authenticity) مع تنبيه تربوي دافئ.
+- في (committeeReaction): تحدث بلسان رئيس اللجنة بفصحى رصينة ومهذبة.
+- في (egyptianCoachFeedback): تحدث بلسان "الكوتش المصري" بلهجة مصرية قاهرية دافئة ومباشرة تشرح لماذا سُئل السؤال وكيف يطور إجابته.
+- في (upgradedAnswer): أعد صياغة إجابة الطالب نفسها بعد تعميقها مع الحفاظ على بصمته الشخصية.
+- في (followUpQuestion): اطرح سؤال متابعة ذكياً يختبر عمق ما قاله الطالب فعلاً.`;
+
+export function buildStudentMemorySummary(
+  progress?: UserProgress,
+  bundle?: ContentBundle
+): string {
+  if (!progress || !bundle) return '';
+  const { overall, axes } = computeReadiness(progress, bundle);
+  const weakest = [...axes].sort((a, b) => a.score - b.score).slice(0, 3);
+  const recentEvals = progress.evaluations.slice(0, 5);
+  const recentQuran = progress.quranEvaluations.slice(0, 3);
+  const recentVisual = progress.visualSessions.slice(0, 3);
+
+  const lines = [
+    `=== الذاكرة التراكمية الحية لمستوى الطالب حتى الآن ===`,
+    `- الجاهزية الكلية: ${overall}% | الاستمرارية: ${progress.streakDays} يوم | الأسئلة المتقنة: ${progress.masteredQuestionIds.length}`,
+    `- أضعف 3 محاور حالياً (ركّز عليها واختبره فيها بذكاء): ${weakest.map((w) => `${w.label} (${w.score}%)`).join('، ')}`,
+  ];
+  if (recentEvals.length > 0) {
+    lines.push(
+      `- آخر إجاباته المقيّمة: ${recentEvals
+        .map((e) => `[${e.axisLabel}: ${e.overallScore}% — ملاحظة: ${e.improvements[0] || 'جيد'}]`)
+        .join(' | ')}`
+    );
+  }
+  if (recentQuran.length > 0) {
+    lines.push(
+      `- آخر تلاوات القرآن: ${recentQuran
+        .map((q) => `[${q.surah}: ${q.overallScore}% — ${q.mistakesFound[0] || 'ممتاز'}]`)
+        .join(' | ')}`
+    );
+  }
+  if (recentVisual.length > 0) {
+    lines.push(
+      `- آخر جلسات القدرة البصرية: ${recentVisual
+        .map((v) => `${v.accuracy}% (${v.avgSeconds}ث/سؤال)`)
+        .join('، ')}`
+    );
+  }
+  return lines.join('\n');
+}
 
 interface GeminiPart {
   text?: string;
@@ -105,10 +160,15 @@ export async function evaluateAnswerWithGemini(params: {
   question: QuestionItem;
   textAnswer: string;
   audio?: RecordedAudioResult | null;
+  progress?: UserProgress;
+  bundle?: ContentBundle;
 }): Promise<CommitteeEvaluation> {
-  const { apiKey, model, question, textAnswer, audio } = params;
+  const { apiKey, model, question, textAnswer, audio, progress, bundle } = params;
+  const memoryBlock = buildStudentMemorySummary(progress, bundle);
 
-  const promptText = `قيّم إجابة الطالب على سؤال المقابلة التالي بدقة واحترافية عالية:
+  const promptText = `${memoryBlock}
+
+قيّم إجابة الطالب على سؤال المقابلة التالي بدقة واحترافية عالية:
 
 [المحور]: ${question.axisLabel}
 [سؤال اللجنة]: ${question.question}
@@ -139,7 +199,7 @@ export async function evaluateAnswerWithGemini(params: {
   if (audio?.base64) {
     parts.push({
       inlineData: {
-        mimeType: audio.mimeType || 'audio/webm',
+        mimeType: audio.mimeType || 'audio/mp4',
         data: audio.base64,
       },
     });
@@ -232,7 +292,7 @@ export async function evaluateQuranAudioWithGemini(params: {
     { text: promptText },
     {
       inlineData: {
-        mimeType: audio.mimeType || 'audio/webm',
+        mimeType: audio.mimeType || 'audio/mp4',
         data: audio.base64,
       },
     },
@@ -256,54 +316,63 @@ export async function evaluateQuranAudioWithGemini(params: {
   };
 }
 
-export interface CommitteeChatTurn {
-  role: 'committee' | 'student';
-  text: string;
-  coachNote?: string;
-  score?: number;
-}
-
 export async function runLiveCommitteeChatTurn(params: {
   apiKey: string;
   model: string;
+  persona: ChatPersona;
   history: CommitteeChatTurn[];
   studentMessage: string;
   audio?: RecordedAudioResult | null;
+  progress?: UserProgress;
+  bundle?: ContentBundle;
 }): Promise<{
   studentTranscript: string;
   committeeReply: string;
   coachTip: string;
-  turnScore: number;
+  turnScore?: number;
 }> {
-  const { apiKey, model, history, studentMessage, audio } = params;
+  const { apiKey, model, persona, history, studentMessage, audio, progress, bundle } = params;
+  const memoryBlock = buildStudentMemorySummary(progress, bundle);
   const transcriptSoFar = history
-    .slice(-8)
-    .map((h) => `${h.role === 'committee' ? 'اللجنة' : 'الطالب'}: ${h.text}`)
+    .slice(-12)
+    .map((h) => `${h.role === 'committee' ? 'المتحدث' : 'المستخدم'}: ${h.text}`)
     .join('\n');
 
-  const prompt = `هذه جلسة حوار مقابلة حيّة متصلة أمام لجنة وقف الديانة التركي (TDV 2027).
+  const personaDirective =
+    persona === 'committee'
+      ? `الشخصية النشطة الآن: «لجنة المقابلة الرسمية لوقف الديانة التركي (TDV)».
+- رد بفصحى رصينة ومهذبة، علّق باقتضاب على رد الطالب ثم اطرح سؤال متابعة ذكياً أو انتقل لمحور من أضعف محاوره الظاهرة في ذاكرته التراكمية.
+- قدّم في coachTip ملاحظة قصيرة بالعامية المصرية عن قوة أو ثغرة إجابته.
+- قيّم إجابته من 0 إلى 100 في turnScore.`
+      : persona === 'coach'
+      ? `الشخصية النشطة الآن: «الكوتش المصري الخاص بالبطل».
+- تحدث بالعامية المصرية القاهرية الدافئة والحماسية، اشرح له ببساطة لماذا اللجنة بتسأل الأسئلة دي، وساعده يصيغ إجابات حقيقية من قلبه بدون كليشيهات، مع تمرين عملي سريع.
+- ضع نصيحة تلخيصية قصيرة في coachTip، واترك turnScore رقم 0 إذا كان مجرد سؤال استفساري (أو درجة من 100 إن كانت محاولة إجابة).`
+      : `الشخصية النشطة الآن: «مستشار منحة TDV للأب والأم (نسخة دستور المنحة الكامل)».
+- أجب بدقة ووضوح من دستور المنحة 2026/2027 (التقديم، الأوراق، التصديقات المصرية الأربع، المدارس، الخطة الأسبوعية، أو تحليل مستوى الابن من الذاكرة التراكمية أعلاه).
+- التزم بالحقائق الرسمية فقط دون اختراع تواريخ 2027 غير منشورة. ضع خطوة عملية قادمة في coachTip، وturnScore = 0.`;
+
+  const prompt = `${memoryBlock}
+
+${personaDirective}
+
 سجل الحوار حتى الآن:
-${transcriptSoFar || '(بداية المقابلة للتو)'}
+${transcriptSoFar || '(بداية الجلسة للتو)'}
 
-رد الطالب الآن: ${studentMessage || '(مرفق بالصوت — فرّغ صوته بدقة في studentTranscript)'}
+رسالة المستخدم الآن: ${studentMessage || '(مرفقة بالصوت — فرّغ صوته بدقة في studentTranscript)'}
 
-تصرّف كلجنة حقيقية:
-1. علّق باقتضاب ولباقة على كلام الطالب ثم اطرح سؤالاً تالياً طبيعياً (إما متابعة ذكية على ما قاله أو انتقال لمحور جديد من محاور الوقف: القرآن، العقيدة، الفقه، السيرة، النضج، الثقافة العامة، الإنجليزية).
-2. أعطِه في coachTip ملاحظة قصيرة بالعامية المصرية عن قوة أو ثغرة رده الأخير.
-3. قيّم هذا الرد من 0 إلى 100 في turnScore.
-
-أعد JSON فقط:
+أعد JSON فقط بالهيكل التالي:
 {
-  "studentTranscript": "نص ما قاله الطالب",
-  "committeeReply": "رد اللجنة وسؤالها التالي بالفصحى المهذبة",
-  "coachTip": "ملاحظة الكوتش السريعة بالعامية المصرية",
+  "studentTranscript": "نص ما قاله المستخدم (أو تفريغ الصوت بدقة)",
+  "committeeReply": "الرد الكامل بالشخصية المختارة",
+  "coachTip": "ملاحظة أو خطوة عملية سريعة ومفيدة",
   "turnScore": 82
 }`;
 
   const parts: GeminiPart[] = [{ text: prompt }];
   if (audio?.base64) {
     parts.push({
-      inlineData: { mimeType: audio.mimeType || 'audio/webm', data: audio.base64 },
+      inlineData: { mimeType: audio.mimeType || 'audio/mp4', data: audio.base64 },
     });
   }
 
@@ -357,7 +426,6 @@ export function evaluateAnswerOffline(params: {
     if (studentSet.has(kw)) {
       matchedCount++;
     } else {
-      // Partial stem match for Arabic prefixes/suffixes (4+ chars)
       const stem = kw.length >= 5 ? kw.slice(1, 5) : kw;
       for (const sw of studentSet) {
         if (sw.includes(stem)) {
@@ -379,7 +447,6 @@ export function evaluateAnswerOffline(params: {
   let committeeFit = 5;
 
   if (wordCount === 0 && audioDurationSeconds > 0) {
-    // Recorded audio without API key — give audio self-review baseline
     const durBonus = audioDurationSeconds >= 20 && audioDurationSeconds <= 90 ? 2 : audioDurationSeconds >= 10 ? 1 : 0;
     clarity = 6 + durBonus;
     depth = 6 + durBonus;
@@ -474,7 +541,7 @@ export function evaluateQuranOffline(passage: QuranPassage, durationSeconds: num
       `تم تسجيل تلاوتك لمدة ${durationSeconds} ثانية بنجاح — استمع الآن لتسجيلك وقارن كل حكم بقائمة الأحكام المستهدفة.`,
     ],
     mistakesFound: [
-      'أنت في الوضع الأوفلاين: التقييم الصوتي التلقائي للتجويد والمخارج يتطلب تفعيل مفتاح Gemini المجاني في تبويب «الأب والإعدادات».',
+      'أنت في الوضع الأوفلاين: التقييم الصوتي التلقائي للتجويد والمخارج يتطلب تفعيل مفتاح Gemini المجاني في تبويب «الأب والتحديث».',
     ],
     coachAdvice: `اسمع تسجيلك دلوقتي بهدوء وراجع مع ماما أو الشيخ النقاط دي بالذات: ${passage.tajweedTargets.slice(0, 3).join('، ')}.`,
     nextDrill: passage.committeeTip,

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   CheckCircle2,
   CloudDownload,
+  CloudUpload,
+  Copy,
   Download,
   ExternalLink,
   KeyRound,
@@ -12,14 +14,30 @@ import {
   Sliders,
   Volume2,
 } from 'lucide-react';
-import type { AppSettings, ContentBundle, OTAStatus, UserProgress } from '../types';
+import type {
+  AppSettings,
+  CommitteeChatTurn,
+  ContentBundle,
+  OTAStatus,
+  UserProgress,
+} from '../types';
 import { computeReadiness } from '../services/storage';
 import { testGeminiConnection } from '../services/committeeBrain';
-import { isNativeAndroidVoice, openNativeTtsSettings, speakText, stopSpeaking } from '../services/voiceEngine';
+import {
+  isNativeAndroidVoice,
+  openNativeTtsSettings,
+  speakText,
+  stopSpeaking,
+} from '../services/voiceEngine';
+import {
+  buildAntigravitySyncReport,
+  pushSyncToPrivateGitHub,
+} from '../services/antigravityBridge';
 
 interface Props {
   bundle: ContentBundle;
   progress: UserProgress;
+  chatHistory: CommitteeChatTurn[];
   settings: AppSettings;
   ota: OTAStatus;
   onUpdateSettings: (next: AppSettings) => void;
@@ -29,6 +47,7 @@ interface Props {
 export const ParentSettings: React.FC<Props> = ({
   bundle,
   progress,
+  chatHistory,
   settings,
   ota,
   onUpdateSettings,
@@ -37,10 +56,16 @@ export const ParentSettings: React.FC<Props> = ({
   const [apiKeyDraft, setApiKeyDraft] = useState(settings.geminiApiKey);
   const [modelDraft, setModelDraft] = useState(settings.geminiModel);
   const [otaUrlDraft, setOtaUrlDraft] = useState(settings.otaManifestUrl);
+  const [ghTokenDraft, setGhTokenDraft] = useState(settings.githubSyncToken);
+  const [ghRepoDraft, setGhRepoDraft] = useState(settings.githubSyncRepo);
+
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
+  const [syncCopied, setSyncCopied] = useState(false);
+  const [syncingGh, setSyncingGh] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const { overall, axes } = computeReadiness(progress, bundle);
   const weakest = [...axes].sort((a, b) => a.score - b.score).slice(0, 3);
@@ -51,6 +76,8 @@ export const ParentSettings: React.FC<Props> = ({
       geminiApiKey: apiKeyDraft.trim(),
       geminiModel: modelDraft,
       otaManifestUrl: otaUrlDraft.trim() || settings.otaManifestUrl,
+      githubSyncToken: ghTokenDraft.trim(),
+      githubSyncRepo: ghRepoDraft.trim() || settings.githubSyncRepo,
     });
     setSavedFlash(true);
     setTimeout(() => setSavedFlash(false), 2500);
@@ -103,7 +130,49 @@ export const ParentSettings: React.FC<Props> = ({
         setTimeout(() => setCopiedReport(false), 2500);
       }
     } catch {
-      // user canceled share
+      // canceled
+    }
+  };
+
+  const handleCopyAntigravitySync = async () => {
+    const { markdownSummary } = buildAntigravitySyncReport(progress, bundle, chatHistory);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(markdownSummary);
+        setSyncCopied(true);
+        setTimeout(() => setSyncCopied(false), 3000);
+      } else if (navigator.share) {
+        await navigator.share({ title: 'حزمة مزامنة Antigravity', text: markdownSummary });
+      }
+    } catch {
+      setSyncStatus({ ok: false, msg: 'تعذر نسخ التقرير تلقائياً.' });
+    }
+  };
+
+  const handlePushGitHubSync = async () => {
+    if (!ghTokenDraft.trim()) {
+      setSyncStatus({ ok: false, msg: 'أدخل رمز GitHub Token أولاً أو استخدم زر «نسخ حزمة المزامنة».' });
+      return;
+    }
+    setSyncingGh(true);
+    setSyncStatus(null);
+    try {
+      onUpdateSettings({
+        ...settings,
+        githubSyncToken: ghTokenDraft.trim(),
+        githubSyncRepo: ghRepoDraft.trim() || settings.githubSyncRepo,
+      });
+      const { jsonPayload } = buildAntigravitySyncReport(progress, bundle, chatHistory);
+      const msg = await pushSyncToPrivateGitHub({
+        token: ghTokenDraft.trim(),
+        repo: ghRepoDraft.trim() || settings.githubSyncRepo,
+        jsonPayload,
+      });
+      setSyncStatus({ ok: true, msg });
+    } catch (e) {
+      setSyncStatus({ ok: false, msg: e instanceof Error ? e.message : 'فشل الرفع السحابي' });
+    } finally {
+      setSyncingGh(false);
     }
   };
 
@@ -140,14 +209,86 @@ export const ParentSettings: React.FC<Props> = ({
         </button>
       </div>
 
+      {/* Antigravity Two-Way Sync Bridge */}
+      <div className="card card-gold">
+        <div className="row-between" style={{ marginBottom: 6 }}>
+          <h3 className="section-heading" style={{ margin: 0 }}>
+            <CloudUpload size={18} color="#8A5F12" /> جسر المزامنة مع دردشة Antigravity
+          </h3>
+          <span className="tag">ثنائي الاتجاه</span>
+        </div>
+        <p className="muted" style={{ marginTop: 0, color: '#5D4719' }}>
+          أرسل سجل إجابات ابنك ونقاط ضعفه إلى دردشة <strong>Antigravity</strong> بضغطة واحدة ليتم تحليله بعمق وتوليد تحديث تلقائي (OTA) بأسئلة وتدريبات مخصصة ترجع للتطبيق فوراً.
+        </p>
+
+        <button className="btn btn-primary btn-block" onClick={handleCopyAntigravitySync}>
+          <Copy size={16} />{' '}
+          {syncCopied
+            ? 'تم نسخ حزمة الأداء الشاملة — الصقها الآن في Antigravity ✓'
+            : 'نسخ حزمة أداء ابني وإرسالها لـ Antigravity (ضغطة واحدة)'}
+        </button>
+
+        <details style={{ marginTop: 10 }}>
+          <summary style={{ fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: '#6E4F12' }}>
+            خيار متقدم: مزامنة سحابية مباشرة عبر مستودع GitHub خاص
+          </summary>
+          <div style={{ marginTop: 8 }}>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+              المستودع الخاص (owner/repo):
+            </label>
+            <input
+              className="input"
+              dir="ltr"
+              style={{ fontSize: 12, marginBottom: 8 }}
+              value={ghRepoDraft}
+              onChange={(e) => setGhRepoDraft(e.target.value)}
+            />
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+              GitHub Personal Access Token (محفوظ محلياً فقط):
+            </label>
+            <input
+              type="password"
+              className="input"
+              dir="ltr"
+              style={{ fontSize: 12, marginBottom: 8 }}
+              placeholder="github_pat_..."
+              value={ghTokenDraft}
+              onChange={(e) => setGhTokenDraft(e.target.value)}
+            />
+            <button
+              className="btn btn-gold btn-sm btn-block"
+              onClick={handlePushGitHubSync}
+              disabled={syncingGh}
+            >
+              {syncingGh ? <Loader2 size={15} /> : <CloudUpload size={15} />} رفع سجل الأداء سحابياً الآن
+            </button>
+          </div>
+        </details>
+
+        {syncStatus && (
+          <div
+            style={{
+              marginTop: 8,
+              padding: '8px 10px',
+              borderRadius: 10,
+              fontSize: 12.5,
+              background: syncStatus.ok ? '#E6F5ED' : '#FCECE9',
+              color: syncStatus.ok ? '#155D3B' : '#9E2A1F',
+              fontWeight: 700,
+            }}
+          >
+            {syncStatus.msg}
+          </div>
+        )}
+      </div>
+
       {/* Gemini Live Multimodal Committee Setup */}
       <div className="card">
         <h3 className="section-heading">
           <KeyRound size={18} color="#0F4C3A" /> عقل اللجنة الذكي بالصوت الحي (Gemini API)
         </h3>
         <p className="muted" style={{ marginTop: 0 }}>
-          لتمكين اللجنة من سماع <strong>تلاوة القرآن والتجويد</strong> وإجابات ابنك الشفهية مباشرة، احصل على مفتاح مجاني من{' '}
-          <strong>Google AI Studio</strong> ثم الصقه هنا (يُحفظ على الهاتف فقط ولا يُرسل لأي طرف آخر).
+          لتمكين اللجنة وواجهة الدردشة الحية من سماع <strong>تلاوة القرآن</strong> وإجابات ابنك 24/7 بدون هاتف ثانٍ، أضف مفتاح <strong>Gemini API</strong> المجاني من Google AI Studio (يُحفظ على الهاتف فقط).
         </p>
 
         <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>
@@ -215,9 +356,6 @@ export const ParentSettings: React.FC<Props> = ({
           </h3>
           <span className="tag">{isNativeAndroidVoice() ? 'محرك أندرويد أصلي ✓' : 'وضع المتصفح'}</span>
         </div>
-        <p className="muted" style={{ marginTop: 0 }}>
-          تحكم في سرعة نطق اللجنة وتأكد من عمل صوت الأندرويد العربي قبل بدء التدريب.
-        </p>
         <div className="row-between" style={{ marginBottom: 10 }}>
           <span style={{ fontSize: 13, fontWeight: 700 }}>سرعة النطق: {settings.voiceRate.toFixed(1)}x</span>
           <input
@@ -267,7 +405,7 @@ export const ParentSettings: React.FC<Props> = ({
           </span>
         </div>
         <p className="muted" style={{ marginTop: 0 }}>
-          يتحقق التطبيق تلقائياً عند التشغيل من مستودعك على GitHub لسحب أي أسئلة جديدة أو تحديثات دليل 2027 أو إصدارات APK جديدة دون الحاجة للبدء من الصفر.
+          يتحقق التطبيق تلقائياً عند التشغيل من مستودعك على GitHub لسحب أي أسئلة مخصصة أو تحديثات دليل 2027 أو إصدارات APK جديدة دون فقدان بياناتك.
         </p>
 
         <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>

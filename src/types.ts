@@ -11,6 +11,18 @@ export type AxisId =
   | 'visual_iq'
   | 'mock_exam';
 
+export type ChatPersona = 'committee' | 'coach' | 'advisor';
+
+export interface CommitteeChatTurn {
+  id?: string;
+  role: 'committee' | 'student';
+  persona?: ChatPersona;
+  text: string;
+  coachNote?: string;
+  score?: number;
+  timestamp?: string;
+}
+
 export interface QuestionItem {
   id: string;
   episodeId: string;
@@ -79,11 +91,11 @@ export interface OTAManifest {
 }
 
 export interface EvaluationSubScores {
-  clarity: number;       // الوضوح وتنظيم الأفكار (0-10)
-  depth: number;         // عمق الفكرة والإقناع (0-10)
-  language: number;      // سلامة اللغة والأداء (0-10)
-  authenticity: number;  // الصدق وتجنب الكليشيهات (0-10)
-  committeeFit: number;  // التوافق مع معايير الوقف (0-10)
+  clarity: number;
+  depth: number;
+  language: number;
+  authenticity: number;
+  committeeFit: number;
 }
 
 export interface CommitteeEvaluation {
@@ -96,7 +108,7 @@ export interface CommitteeEvaluation {
   studentTranscript: string;
   usedAudio: boolean;
   mode: 'gemini' | 'offline';
-  overallScore: number; // 0-100
+  overallScore: number;
   verdict: 'ممتاز — جاهز للجنة' | 'جيد جداً — يحتاج صقل بسيط' | 'مقبول — يحتاج تعميق' | 'يحتاج إعادة تدريب';
   subScores: EvaluationSubScores;
   committeeReaction: string;
@@ -113,11 +125,11 @@ export interface QuranEvaluation {
   passageId: string;
   surah: string;
   mode: 'gemini' | 'offline';
-  overallScore: number; // 0-100
-  makharij: number; // 0-10
-  ahkam: number;    // 0-10
-  mudud: number;    // 0-10
-  fluency: number;  // 0-10
+  overallScore: number;
+  makharij: number;
+  ahkam: number;
+  mudud: number;
+  fluency: number;
   praisePoints: string[];
   mistakesFound: string[];
   coachAdvice: string;
@@ -142,7 +154,7 @@ export interface VisualSessionRecord {
   difficulty: DifficultyLevel;
   correct: number;
   total: number;
-  accuracy: number; // 0-100
+  accuracy: number;
   avgSeconds: number;
 }
 
@@ -151,8 +163,11 @@ export interface AppSettings {
   geminiModel: string;
   otaManifestUrl: string;
   autoCheckOta: boolean;
+  autoSpeakReplies: boolean;
   voiceRate: number;
   studentName: string;
+  githubSyncToken: string;
+  githubSyncRepo: string;
 }
 
 export interface UserProgress {
