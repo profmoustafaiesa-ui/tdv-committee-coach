@@ -165,8 +165,8 @@ export const VisualGlyphSvg: React.FC<Props> = ({ glyph, size = 84 }) => {
             );
           })}
           {/* Flag bar on first arm to make chirality 100% unmistakable */}
-          <line x1="50" y1="50" x2="50" y2="24" stroke={color} strokeWidth="3.5" strokeLinecap="round" />
-          <polygon points="50,22 65,28 50,34" fill={glyph.markerColor || '#C59638'} />
+          <line x1="50" y1="50" x2="50" y2="25" stroke={color} strokeWidth="3.5" strokeLinecap="round" />
+          <polygon points="50,24 62,29 50,34" fill={glyph.markerColor || '#C59638'} />
           {/* Center pivot */}
           <circle cx="50" cy="50" r="7" fill="#FFFFFF" stroke={color} strokeWidth="3.5" />
           {/* Marker orb */}
@@ -232,25 +232,25 @@ export const VisualGlyphSvg: React.FC<Props> = ({ glyph, size = 84 }) => {
   // 'orbit' (Visual Sequence)
   const pos = glyph.orbitPos ?? 0;
   const angle = (pos * Math.PI) / 4 - Math.PI / 2;
-  const ox = 50 + 34 * Math.cos(angle);
-  const oy = 50 + 34 * Math.sin(angle);
-  const dots = glyph.ringDots || 1;
+  const ox = 50 + 32 * Math.cos(angle);
+  const oy = 48 + 32 * Math.sin(angle);
+  const dots = glyph.ringDots ?? 0;
 
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
-      <circle cx="50" cy="50" r="34" fill="none" stroke="#DDD6C5" strokeWidth="2.2" />
-      <g transform={`rotate(${glyph.centerRot || 0} 50 50)`}>
-        {renderBaseShape(glyph.centerShape || 'triangle', 50, 50, 16, 'none', color, 3)}
-        <circle cx="50" cy="36" r="3" fill="#C59638" />
+      <circle cx="50" cy="48" r="32" fill="none" stroke="#DDD6C5" strokeWidth="2.2" />
+      <g transform={`rotate(${glyph.centerRot || 0} 50 48)`}>
+        {renderBaseShape(glyph.centerShape || 'triangle', 50, 48, 15, 'none', color, 3)}
+        <circle cx="50" cy="35" r="3" fill="#C59638" />
       </g>
-      <circle cx={ox} cy={oy} r="9" fill={color} stroke="#FFFFFF" strokeWidth="2" />
-      {dots > 1 &&
+      <circle cx={ox} cy={oy} r="8.5" fill={color} stroke="#FFFFFF" strokeWidth="2" />
+      {dots > 0 &&
         Array.from({ length: dots }).map((_, i) => (
           <circle
             key={i}
-            cx={50 - ((dots - 1) * 5) + i * 10}
-            cy={93}
-            r="3"
+            cx={50 - ((dots - 1) * 5.5) + i * 11}
+            cy={92}
+            r="3.2"
             fill="#C59638"
           />
         ))}

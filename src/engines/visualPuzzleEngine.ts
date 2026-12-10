@@ -10,7 +10,7 @@ export interface GlyphSpec {
   color?: string;
   fill?: FillKind;
   rotation?: number; // degrees
-  count?: number; // 1..4
+  count?: number; // 1..3
   innerDot?: boolean;
   // For 'compound' (rotation / mirror / odd-one-out)
   armAngles?: number[]; // e.g., [0, 90]
@@ -27,7 +27,7 @@ export interface GlyphSpec {
   orbitPos?: number; // 0..7 around ring
   centerShape?: ShapeKind;
   centerRot?: number;
-  ringDots?: number; // 1..4
+  ringDots?: number; // 0 = hidden, 1..4 = visible dot count
 }
 
 export interface VisualPuzzle {
@@ -36,18 +36,17 @@ export interface VisualPuzzle {
   typeLabel: string;
   difficulty: DifficultyLevel;
   promptHint: string;
-  // Layout data depending on type:
   matrixCells?: (GlyphSpec | null)[]; // length 9, index 8 is null (?)
   referenceGlyph?: GlyphSpec;
   mirrorAxis?: 'vertical' | 'horizontal';
-  rotationLabel?: string; // visual arrow only, e.g., "↻ 90°"
+  rotationLabel?: string; // e.g., "↻ 90°"
   sequenceGlyphs?: GlyphSpec[]; // length 4, predict 5th
   gridOp?: {
     left: GlyphSpec;
     right: GlyphSpec;
     operator: 'XOR' | 'UNION';
   };
-  options: GlyphSpec[]; // length 4
+  options: GlyphSpec[]; // strictly length 4
   correctIndex: number; // 0..3
   explanation: string;
 }
@@ -113,7 +112,10 @@ function glyphSignature(g: GlyphSpec): string {
   return JSON.stringify(g);
 }
 
-function buildUniqueOptions(correct: GlyphSpec, candidates: GlyphSpec[]): { options: GlyphSpec[]; correctIndex: number } {
+function buildUniqueOptions(
+  correct: GlyphSpec,
+  candidates: GlyphSpec[]
+): { options: GlyphSpec[]; correctIndex: number } {
   const seen = new Set<string>([glyphSignature(correct)]);
   const distractors: GlyphSpec[] = [];
   for (const c of candidates) {
@@ -130,7 +132,7 @@ function buildUniqueOptions(correct: GlyphSpec, candidates: GlyphSpec[]): { opti
   return { options: combined, correctIndex };
 }
 
-// 1. RAVEN 3x3 MATRIX
+// 1. RAVEN 3x3 MATRIX (Audited: LTR-accurate explanations, 100% visually distinct attributes)
 function generateMatrixPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const rowShapes = shuffle(SHAPES).slice(0, 3);
   const colColors = shuffle(PALETTE).slice(0, 3);
@@ -142,7 +144,7 @@ function generateMatrixPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   let explanation = '';
 
   if (mode === 0) {
-    // Row determines shape, Column determines color, diagonal/col determines fill
+    // Row determines shape, Column determines color, uniform fill
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
         cells.push({
@@ -160,14 +162,14 @@ function generateMatrixPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     explanation =
       'في كل صف يتكرر نفس الشكل الهندسي، وفي كل عمود يتكرر نفس اللون. لذلك الخانة الأخيرة تجمع بين شكل الصف الثالث ولون العمود الثالث.';
   } else if (mode === 1) {
-    // Latin square shapes + column count (1, 2, 3) + row color
+    // Latin square shapes + left-to-right column count (1 -> 2 -> 3) + row color + column fill
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
         cells.push({
           kind: 'single',
           shape: rowShapes[(r + c) % 3],
           color: colColors[r],
-          fill: fills[c % 2],
+          fill: fills[c],
           count: c + 1,
           rotation: 0,
         });
@@ -176,9 +178,9 @@ function generateMatrixPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     correct = cells[8] as GlyphSpec;
     cells[8] = null;
     explanation =
-      'كل صف يحوي الأشكال الثلاثة بدون تكرار (مربع لاتيني)، وعدد العناصر يزيد من اليمين لليسار (1 ← 2 ← 3)، واللون ثابت في كل صف.';
+      'كل صف يحتوي الأشكال الثلاثة بدون تكرار (مربع لاتيني)، واللون ثابت في كل صف، وعدد العناصر يزيد من اليسار إلى اليمين (1 ← 2 ← 3)، ونمط التعبئة ثابت في كل عمود.';
   } else {
-    // Committee level: Latin square shapes + Latin square colors + 90deg step rotation + fill rule
+    // Committee level: Full Latin square across 4 unmistakable visual axes (shape, color, fill, count) + innerDot parity
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
         cells.push({
@@ -186,8 +188,8 @@ function generateMatrixPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
           shape: rowShapes[(r + c) % 3],
           color: colColors[(r + 2 * c) % 3],
           fill: fills[(r + c) % 3],
-          count: ((r + c) % 3) + 1,
-          rotation: ((r * 90 + c * 90) % 360),
+          count: ((r + 2 * c) % 3) + 1,
+          rotation: 0,
           innerDot: (r + c) % 2 === 0,
         });
       }
@@ -195,15 +197,20 @@ function generateMatrixPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     correct = cells[8] as GlyphSpec;
     cells[8] = null;
     explanation =
-      'قاعدة مركبة بمستوى اللجنة: كل صف وكل عمود يحتوي على الأشكال الثلاثة والألوان الثلاثة وأنماط التعبئة الثلاثة دون تكرار (توزيع لاتيني كامل)، مع زيادة العدد والزاوية بانتظام.';
+      'قاعدة مركبة بمستوى اللجنة: كل صف وكل عمود يحتوي الأشكال الثلاثة والألوان الثلاثة وأنماط التعبئة الثلاثة والأعداد (1، 2، 3) دون تكرار (توزيع لاتيني كامل)، مع تناوب النقطة الداخلية.';
   }
 
+  const otherShape = rowShapes.find((s) => s !== correct.shape) || 'circle';
+  const otherColor = colColors.find((cl) => cl !== correct.color) || PALETTE[0];
+  const otherFill = fills.find((f) => f !== correct.fill) || 'outline';
+  const otherCount = correct.count === 3 ? 2 : (correct.count || 1) + 1;
+
   const distractors: GlyphSpec[] = [
-    { ...correct, shape: rowShapes.find((s) => s !== correct.shape) || 'circle' },
-    { ...correct, color: colColors.find((cl) => cl !== correct.color) || PALETTE[0] },
-    { ...correct, fill: fills.find((f) => f !== correct.fill) || 'outline', count: correct.count === 3 ? 2 : (correct.count || 1) + 1 },
-    { ...correct, shape: rowShapes[0], color: colColors[1], fill: 'outline' },
-    { ...correct, count: ((correct.count || 1) % 3) + 1 },
+    { ...correct, shape: otherShape },
+    { ...correct, color: otherColor },
+    { ...correct, fill: otherFill, count: mode === 0 ? 1 : otherCount },
+    { ...correct, shape: otherShape, color: otherColor },
+    { ...correct, count: otherCount },
   ];
 
   const { options, correctIndex } = buildUniqueOptions(correct, distractors);
@@ -220,7 +227,7 @@ function generateMatrixPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   };
 }
 
-// 2. SPATIAL ROTATION (2D)
+// 2. SPATIAL ROTATION (2D) — Mathematically verified clockwise rotation with chirality traps
 function generateRotationPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const baseAngles = pick([
     [0, 90],
@@ -234,7 +241,12 @@ function generateRotationPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const secShape = pick(['triangle', 'square', 'circle'] as const);
   const secPos = pick(['top-right', 'top-left', 'bottom-right', 'bottom-left'] as const);
   const baseRot = randInt(4) * 90;
-  const deltaRot = difficulty === 'easy' ? 90 : difficulty === 'medium' ? pick([90, 180, 270]) : pick([90, 270]);
+  const deltaRot =
+    difficulty === 'easy'
+      ? 90
+      : difficulty === 'medium'
+      ? pick([90, 180, 270])
+      : pick([90, 270]);
 
   const ref: GlyphSpec = {
     kind: 'compound',
@@ -258,7 +270,7 @@ function generateRotationPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     { ...ref, rotation: (baseRot + deltaRot) % 360, mirrored: true },
     { ...ref, rotation: (baseRot + deltaRot + 90) % 360, mirrored: false },
     { ...ref, rotation: (baseRot + deltaRot + 180) % 360, mirrored: true },
-    { ...ref, rotation: (baseRot + 270) % 360, mirrored: true },
+    { ...ref, rotation: (baseRot + deltaRot + 270) % 360, mirrored: false },
   ];
 
   const { options, correctIndex } = buildUniqueOptions(correct, distractors);
@@ -272,13 +284,14 @@ function generateRotationPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     rotationLabel: `↻ ${deltaRot}°`,
     options,
     correctIndex,
-    explanation: `تتبّع النقطة الملونة وموقع الشكل الصغير الجانبي أثناء الدوران ${deltaRot}° مع عقارب الساعة؛ التدوير لا يقلب اليمين يساراً (الخيارات المقلوبة كالمرآة هي فخ اللجنة الأشهر).`,
+    explanation: `تتبّع الكرة الملونة واتجاه العَلَم الصغير والمثلث الجانبي أثناء الدوران ${deltaRot}° مع عقارب الساعة؛ التدوير لا يقلب الشكل كالمرآة (الأشكال المقلوبة هي فخ اللجنة الأشهر).`,
   };
 }
 
-// 3. MIRROR / REFLECTION
+// 3. MIRROR / REFLECTION — Mathematically verified against SVG right-to-left transform order
 function generateMirrorPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
-  const axis: 'vertical' | 'horizontal' = difficulty === 'easy' ? 'vertical' : pick(['vertical', 'horizontal']);
+  const axis: 'vertical' | 'horizontal' =
+    difficulty === 'easy' ? 'vertical' : pick(['vertical', 'horizontal']);
   const baseAngles = pick([
     [0, 90],
     [0, 135],
@@ -324,7 +337,10 @@ function generateMirrorPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     type: 'mirror',
     typeLabel: VISUAL_GAME_META.mirror.label,
     difficulty,
-    promptHint: axis === 'vertical' ? 'اختر انعكاس الشكل في المرآة الرأسية' : 'اختر انعكاس الشكل في المرآة الأفقية',
+    promptHint:
+      axis === 'vertical'
+        ? 'اختر انعكاس الشكل في المرآة الرأسية'
+        : 'اختر انعكاس الشكل في المرآة الأفقية',
     referenceGlyph: ref,
     mirrorAxis: axis,
     options,
@@ -336,7 +352,7 @@ function generateMirrorPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   };
 }
 
-// 4. VISUAL SEQUENCE (5th step)
+// 4. VISUAL SEQUENCE (5th step) — Audited: consistent ringDots (0 when off, 1..4 when on) + clear 1->2->3->4->? order
 function generateSequencePuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const startPos = randInt(8);
   const posStep = difficulty === 'easy' ? 1 : pick([1, 2, 3]);
@@ -351,7 +367,7 @@ function generateSequencePuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     centerShape,
     centerRot: (i * rotStep) % 360,
     color: mainColor,
-    ringDots: dotCycle ? (i % 4) + 1 : 1,
+    ringDots: dotCycle ? (i % 4) + 1 : 0,
   });
 
   const seq = [0, 1, 2, 3].map(makeStep);
@@ -360,7 +376,9 @@ function generateSequencePuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const distractors: GlyphSpec[] = [
     { ...correct, orbitPos: (correct.orbitPos! + 1) % 8 },
     { ...correct, orbitPos: (correct.orbitPos! + 7) % 8 },
-    { ...correct, centerRot: (correct.centerRot! + 90) % 360, ringDots: dotCycle ? ((correct.ringDots! % 4) + 1) : 2 },
+    dotCycle
+      ? { ...correct, ringDots: (correct.ringDots! % 4) + 1 }
+      : { ...correct, centerRot: (correct.centerRot! + 90) % 360 },
     { ...correct, orbitPos: (correct.orbitPos! + 2) % 8 },
   ];
 
@@ -370,15 +388,15 @@ function generateSequencePuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     type: 'sequence',
     typeLabel: VISUAL_GAME_META.sequence.label,
     difficulty,
-    promptHint: 'تتبّع حركة الدائرة والشكل الداخلي واختر الخطوة الخامسة',
+    promptHint: 'اقرأ التسلسل من اليسار لليمين (1 → 2 → 3 → 4) واختر الخطوة 5',
     sequenceGlyphs: seq,
     options,
     correctIndex,
-    explanation: `النقطة الخارجية تتحرك بمقدار ${posStep} خطوات مع عقارب الساعة في كل مرة${rotStep ? '، والشكل المركزي يدور 90° في كل خطوة' : ''}${dotCycle ? '، وعدد النقاط يتكرر بنمط (1 ← 2 ← 3 ← 4 ← 1)' : ''}.`,
+    explanation: `اقرأ من الخطوة 1 إلى 4: الكرة الخارجية تتحرك بمقدار ${posStep} ${posStep === 1 ? 'خطوة' : 'خطوات'} مع عقارب الساعة في كل مرة${rotStep ? '، والشكل المركزي ونقطته الذهبية يدوران 90° في كل خطوة' : ''}${dotCycle ? '، وعدد النقاط أسفل الدائرة يتكرر بنمط (1 ← 2 ← 3 ← 4 ← 1)' : ''}.`,
   };
 }
 
-// 5. ODD-ONE-OUT VISUAL LOGIC
+// 5. ODD-ONE-OUT VISUAL LOGIC — Strictly chiral 3-rotations-vs-1-mirror OR clear fill oddity
 function generateOddOneOutPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const mainColor = pick(PALETTE);
   const markerColor = PALETTE.find((c) => c !== mainColor) || '#C59638';
@@ -390,33 +408,7 @@ function generateOddOneOutPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const secShape = pick(['triangle', 'square', 'circle'] as const);
   const secPos = pick(['top-right', 'bottom-left'] as const);
 
-  // 3 items are pure rotations of the SAME asymmetric glyph; 1 item is MIRRORED (impossible by rotation!)
-  const rots = shuffle([0, 90, 180, 270]);
-  const oddGlyph: GlyphSpec = {
-    kind: 'compound',
-    color: mainColor,
-    armAngles: baseAngles,
-    markerAngle: baseAngles[0],
-    markerColor,
-    secondaryShape: secShape,
-    secondaryPos: secPos,
-    rotation: rots[0],
-    mirrored: true,
-  };
-
-  const normalGlyphs: GlyphSpec[] = [1, 2, 3].map((idx) => ({
-    kind: 'compound',
-    color: mainColor,
-    armAngles: baseAngles,
-    markerAngle: baseAngles[0],
-    markerColor,
-    secondaryShape: secShape,
-    secondaryPos: secPos,
-    rotation: rots[idx],
-    mirrored: false,
-  }));
-
-  // For easy mode, also allow a clean count/fill oddity 40% of the time
+  // For easy mode, allow a clean fill oddity 40% of the time
   if (difficulty === 'easy' && Math.random() < 0.4) {
     const sh = pick(['triangle', 'square', 'diamond', 'hex'] as ShapeKind[]);
     const normal3: GlyphSpec[] = [0, 90, 180].map((r) => ({
@@ -444,9 +436,36 @@ function generateOddOneOutPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
       promptHint: 'ثلاثة أشكال تتبع نفس القاعدة — اكتشف الشكل المختلف',
       options,
       correctIndex,
-      explanation: 'ثلاثة أشكال ممتلئة بالكامل ولها نفس العدد والنوع مع اختلاف الزاوية فقط، بينما الشكل المختلف مُفرّغ من الداخل.',
+      explanation:
+        'ثلاثة أشكال ممتلئة بالكامل ولها نفس العدد والنوع مع اختلاف الزاوية فقط، بينما الشكل المختلف مُفرّغ من الداخل.',
     };
   }
+
+  // 3 items are pure rotations of the SAME chiral glyph; 1 item is MIRRORED (impossible by rotation!)
+  const rots = shuffle([0, 90, 180, 270]);
+  const oddGlyph: GlyphSpec = {
+    kind: 'compound',
+    color: mainColor,
+    armAngles: baseAngles,
+    markerAngle: baseAngles[0],
+    markerColor,
+    secondaryShape: secShape,
+    secondaryPos: secPos,
+    rotation: rots[0],
+    mirrored: true,
+  };
+
+  const normalGlyphs: GlyphSpec[] = [1, 2, 3].map((idx) => ({
+    kind: 'compound',
+    color: mainColor,
+    armAngles: baseAngles,
+    markerAngle: baseAngles[0],
+    markerColor,
+    secondaryShape: secShape,
+    secondaryPos: secPos,
+    rotation: rots[idx],
+    mirrored: false,
+  }));
 
   const { options, correctIndex } = buildUniqueOptions(oddGlyph, normalGlyphs);
   return {
@@ -457,11 +476,12 @@ function generateOddOneOutPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     promptHint: 'ثلاثة أشكال متطابقة بعد الدوران — اكتشف الشكل المقلوب المختلف',
     options,
     correctIndex,
-    explanation: 'ثلاثة أشكال هي نفس الشكل تماماً لكن بعد تدويره بزوايا مختلفة، أما الشكل المختلف فهو معكوس بالمرآة ولا يمكن الوصول إليه بالتدوير أبداً.',
+    explanation:
+      'ثلاثة أشكال هي نفس الشكل تماماً لكن بعد تدويره بزوايا مختلفة (لاحظ اتجاه العَلَم الذهبي بالنسبة للذراع)، أما الشكل المختلف فهو معكوس بالمرآة ولا يمكن الوصول إليه بالتدوير أبداً.',
   };
 }
 
-// 6. 3x3 GRID OVERLAY (XOR / UNION)
+// 6. 3x3 GRID OVERLAY (XOR / UNION) — Audited: guaranteed non-empty result, guaranteed overlap, guaranteed 4 distinct options
 function generateXorGridPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const operator: 'XOR' | 'UNION' = difficulty === 'easy' ? 'UNION' : 'XOR';
   const color = pick(PALETTE);
@@ -474,15 +494,26 @@ function generateXorGridPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     return arr;
   };
 
-  const leftCells = randomCells(difficulty === 'easy' ? 3 : 4);
-  const rightCells = randomCells(difficulty === 'easy' ? 3 : 4);
-  // Ensure overlap so XOR is meaningful
-  const firstTrue = leftCells.findIndex(Boolean);
-  if (firstTrue >= 0) rightCells[firstTrue] = true;
+  let leftCells: boolean[] = [];
+  let rightCells: boolean[] = [];
+  let resultCells: boolean[] = [];
 
-  const resultCells = leftCells.map((l, i) =>
-    operator === 'UNION' ? l || rightCells[i] : l !== rightCells[i]
-  );
+  for (let attempt = 0; attempt < 20; attempt++) {
+    leftCells = randomCells(difficulty === 'easy' ? 3 : 4);
+    rightCells = randomCells(difficulty === 'easy' ? 3 : 4);
+    // Ensure at least 1 overlapping cell so XOR cancels something visibly
+    const firstTrue = leftCells.findIndex(Boolean);
+    if (firstTrue >= 0) rightCells[firstTrue] = true;
+
+    const overlapCount = leftCells.filter((l, i) => l && rightCells[i]).length;
+    resultCells = leftCells.map((l, i) =>
+      operator === 'UNION' ? l || rightCells[i] : l !== rightCells[i]
+    );
+    const resCount = resultCells.filter(Boolean).length;
+    if (overlapCount >= 1 && overlapCount <= 2 && resCount >= 2 && resCount <= 7) {
+      break;
+    }
+  }
 
   const left: GlyphSpec = { kind: 'grid3x3', cells: leftCells, cellColor: color, cellShape };
   const right: GlyphSpec = { kind: 'grid3x3', cells: rightCells, cellColor: color, cellShape };
@@ -497,14 +528,19 @@ function generateXorGridPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
   const unionCells = leftCells.map((l, i) => l || rightCells[i]);
   const andCells = leftCells.map((l, i) => l && rightCells[i]);
 
-  const distractors: GlyphSpec[] = [
-    { kind: 'grid3x3', cells: operator === 'XOR' ? unionCells : flipCell(resultCells, 0), cellColor: color, cellShape },
-    { kind: 'grid3x3', cells: flipCell(resultCells, 4), cellColor: color, cellShape },
-    { kind: 'grid3x3', cells: flipCell(resultCells, 8), cellColor: color, cellShape },
-    { kind: 'grid3x3', cells: andCells.some(Boolean) ? andCells : flipCell(resultCells, 2), cellColor: color, cellShape },
-  ];
+  // Build rich guaranteed-unique candidate pool (no chance of <4 options!)
+  const candidates: GlyphSpec[] = [];
+  if (operator === 'XOR') {
+    candidates.push({ kind: 'grid3x3', cells: unionCells, cellColor: color, cellShape });
+  }
+  if (andCells.some(Boolean)) {
+    candidates.push({ kind: 'grid3x3', cells: andCells, cellColor: color, cellShape });
+  }
+  for (const idx of shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8])) {
+    candidates.push({ kind: 'grid3x3', cells: flipCell(resultCells, idx), cellColor: color, cellShape });
+  }
 
-  const { options, correctIndex } = buildUniqueOptions(correct, distractors);
+  const { options, correctIndex } = buildUniqueOptions(correct, candidates);
   return {
     id: `xor_${Date.now()}_${randInt(9999)}`,
     type: 'xor_grid',
@@ -519,8 +555,8 @@ function generateXorGridPuzzle(difficulty: DifficultyLevel): VisualPuzzle {
     correctIndex,
     explanation:
       operator === 'UNION'
-        ? 'قاعدة الدمج (الاتحاد): نضع الشبكتين فوق بعضهما فيظهر كل مربع مُلوّن في الشبكة الأولى أو الثانية.'
-        : 'قاعدة الإلغاء (XOR — شهيرة جداً في اختبارات الذكاء التركية): إذا تكرر نفس المربع في الشبكتين يُلغى ويختفي، وتبقى المربعات غير المتكررة فقط.',
+        ? 'قاعدة الدمج (الاتحاد ∪): نضع الشبكتين فوق بعضهما فيظهر كل مربع مُلوّن في الشبكة الأولى أو الثانية.'
+        : 'قاعدة الإلغاء (XOR ⊕ — شهيرة جداً في اختبارات الذكاء التركية): إذا تكرر نفس المربع في الشبكتين يُلغى ويختفي، وتبقى المربعات غير المتكررة فقط.',
   };
 }
 

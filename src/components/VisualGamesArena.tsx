@@ -198,12 +198,23 @@ export const VisualGamesArena: React.FC<Props> = ({ onSessionComplete, recentSes
       return (
         <div className="sequence-row">
           {p.sequenceGlyphs.map((g, i) => (
-            <div className="matrix-cell" key={i} style={{ padding: 3 }}>
-              <VisualGlyphSvg glyph={g} size={56} />
+            <div
+              className="matrix-cell"
+              key={i}
+              style={{ padding: '4px 2px', display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
+            >
+              <span style={{ fontSize: 10, fontWeight: 800, color: '#556660', lineHeight: 1 }}>
+                {i + 1}
+              </span>
+              <VisualGlyphSvg glyph={g} size={46} />
             </div>
           ))}
-          <div className="matrix-cell mystery" style={{ fontSize: 22 }}>
-            ?
+          <div
+            className="matrix-cell mystery"
+            style={{ fontSize: 18, padding: '4px 2px', display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
+          >
+            <span style={{ fontSize: 10, fontWeight: 800, color: '#9A6E1C', lineHeight: 1 }}>5</span>
+            <span>?</span>
           </div>
         </div>
       );

@@ -649,10 +649,16 @@ button {
 
 .sequence-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
   width: 100%;
   direction: ltr;
+}
+
+.sequence-row .matrix-cell svg {
+  width: 100%;
+  height: auto;
+  max-width: 52px;
 }
 
 .options-grid {
