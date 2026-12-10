@@ -1,16 +1,21 @@
-name: Build & Release Android APK
+name: Build & Publish Android APK Release
 
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g., v1.0.0)"
+        required: false
+        default: "v1.0.0"
 
 permissions:
   contents: write
 
 jobs:
-  build-apk:
+  build-and-release-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -28,22 +33,48 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Install & Build Web Assets
         run: |
           npm ci || npm install
           npm run build
           npx cap sync android
 
-      - name: Build Android APK
+      - name: Generate Release Signing Keystore & Build Signed APK
         run: |
+          keytool -genkeypair -v -keystore /tmp/tdv_release.jks \
+            -alias tdv2027 -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass tdv2027coach -keypass tdv2027coach \
+            -dname "CN=TDV Committee Coach, OU=Education, O=TDV2027, L=Cairo, C=EG"
+          export TDV_KEYSTORE_PATH=/tmp/tdv_release.jks
+          export TDV_STORE_PASS=tdv2027coach
+          export TDV_KEY_ALIAS=tdv2027
+          export TDV_KEY_PASS=tdv2027coach
           chmod +x android/gradlew
-          ./android/gradlew -p android assembleDebug --no-daemon
-
-      - name: Rename APK Artifact
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk TDV-Committee-Coach.apk
+          ./android/gradlew -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk TDV-Committee-Coach.apk
+          ls -lh TDV-Committee-Coach.apk
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: TDV-Committee-Coach-APK
           path: TDV-Committee-Coach.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="${{ github.event.inputs.tag || 'v1.0.0' }}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" TDV-Committee-Coach.apk --clobber
+          else
+            gh release create "$TAG" TDV-Committee-Coach.apk \
+              --title "لجنة الوقف 2027 ($TAG) — تطبيق الأندرويد الرسمي" \
+              --notes "الإصدار الرسمي من تطبيق لجنة الوقف 2027 (TDV Committee Coach): محاكي المقابلة الذكي بالصوت الحي + اختبار القرآن والتجويد + 6 أنماط ألعاب بصرية (Görsel Yetenek Testi) + منهج الـ 60 سؤالاً + لوحة الأب والتحديث التلقائي عبر GitHub OTA."
+          fi
